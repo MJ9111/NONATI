@@ -226,8 +226,56 @@
     starE:  ['..#..', '.#.#.', '#...#', '.#.#.', '.#.#.'],
     sun:    ['..###..', '.#ooo#.', '#ooooo#', '#ooooo#', '#ooooo#', '.#ooo#.', '..###..'],
     moon:   ['..###.', '.#oo#.', '#oo#..', '#oo#..', '#ooo#.', '.####.'],
-    crack:  ['#..#', '.##.', '#..#']
+    crack:  ['#..#', '.##.', '#..#'],
+    // أطعمة المتجر
+    cake:   ['...#...', '.#####.', '#ooooo#', '#+++++#', '#ooooo#', '#######'],
+    salad:  ['.#.#.#.', '#+#+#+#', '#######', '#ooooo#', '.#ooo#.', '..###..'],
+    juice:  ['.....#.', '.####..', '.#oo#..', '.#++#..', '.#++#..', '.####..'],
+    soup:   ['.#.#.#.', '..#.#..', '#######', '#+++++#', '.#ooo#.', '..###..'],
+    ball:   ['.###.', '#o#o#', '##o##', '#o#o#', '.###.'],
+    bubble: ['.###.', '#o..#', '#...#', '#...#', '.###.'],
+    // الزوّار
+    bird:   ['..####....', '.#oooo#...', '#o#ooo#...', '#oooooo##.', '.#++ooooo#', '.#+++ooo#.', '..#####...', '...#..#...'],
+    birdUp: ['..####.##.', '.#oooo#+#.', '#o#ooo#+#.', '#oooooo##.', '.#ooooooo#', '.#oooooo#.', '..#####...', '...#..#...'],
+    snail:  ['......####..', '.....#o++o#.', '#.#..#+oo+#.', '.#...#+o+o#.', '#o#...####..', '#oo########.', '.##########.'],
+    ghost:  ['..#####..', '.#ooooo#.', '#ooooooo#', '#o#ooo#o#', '#ooooooo#', '#oo###oo#', '#ooooooo#', '#ooooooo#', '#o#o#o#o#', '.#.#.#.#.'],
+    planet: ['...####...', '..#oooo#..', '.#oo++oo#.', '##########', '.#oooooo#.', '..#oooo#..', '...####...'],
+    palm:   ['.##..##.', '#++##++#', '.#.##.#.', '...#....', '...#....', '...#....', '...#....', '..###...']
   };
+
+  // القبعات: الصف الأخير يجلس فوق أعلى صف في رسم المخلوق
+  const HATS = {
+    party:  ['...#...', '..#o#..', '..#+#..', '.#ooo#.', '.#+++#.', '#ooooo#', '#######'],
+    beanie: ['...##...', '..#++#..', '.#oooo#.', '#oooooo#', '#+#+#+##'],
+    flower: ['.#.#.', '#o#o#', '.#+#.', '#o#o#', '.#.#.', '..#..'],
+    bow:    ['##.....##', '#o#...#o#', '#oo#+#oo#', '#o#...#o#', '##.....##'],
+    tophat: ['..####..', '..#oo#..', '..#oo#..', '..#++#..', '########'],
+    crown:  ['#..#..#', '##.#.##', '#o#o#o#', '#ooooo#', '#######']
+  };
+
+  // أعلى صف ومركزه في كل رسم (لتثبيت القبعة)
+  const headCache = {};
+  function headOf(id) {
+    if (headCache[id]) return headCache[id];
+    const rows = SPR[id].rows;
+    for (let r = 0; r < rows.length; r++) {
+      // نتجاهل الزوائد الرفيعة (أذن أو قرن أو شعر) ونبحث عن أول صف فيه رأس متصل
+      if (/####|oooo/.test(rows[r])) {
+        const a = rows[r].indexOf('#'), b = rows[r].lastIndexOf('#');
+        return (headCache[id] = { row: r, cx: (a + b + 1) / 2 });
+      }
+    }
+    return (headCache[id] = { row: 0, cx: 8 });
+  }
+
+  function drawHat(ctx, id, hat, x, y, scale, pal) {
+    const rows = HATS[hat];
+    if (!rows || !SPR[id]) return;
+    const h = headOf(id), w = rows[0].length;
+    const hx = x + Math.round((h.cx - w / 2) * scale);
+    const hy = y + (h.row - rows.length + 1) * scale;
+    drawBitmap(ctx, rows, hx, hy, scale, pal);
+  }
 
   function colorOf(ch, pal) {
     if (ch === '#') return pal.dark;
@@ -311,6 +359,7 @@
     if (!sp) return;
     drawBitmap(ctx, sp.rows, x, y, scale, pal, opts);
     if (!opts.silhouette) drawFace(ctx, sp, opts.mood || 'normal', x, y, scale, pal, opts.t || 0, opts.flip);
+    if (opts.hat && !opts.silhouette && id !== 'egg' && id !== 'grave') drawHat(ctx, id, opts.hat, x, y, scale, pal);
   }
 
   function drawObj(ctx, name, x, y, scale, pal, opts) {
@@ -318,11 +367,21 @@
   }
 
   /** صورة مصغرة لدفتر التجميع */
-  function thumbnail(id, pal, silhouette, scale = 4) {
+  function thumbnail(id, pal, silhouette, scale = 4, hat) {
+    const pad = hat ? 7 : 0;
     const cv = document.createElement('canvas');
-    cv.width = 16 * scale; cv.height = 16 * scale;
+    cv.width = 16 * scale; cv.height = (16 + pad) * scale;
     const ctx = cv.getContext('2d');
-    drawCreature(ctx, id, 0, 0, scale, pal, { silhouette, silColor: pal.dark, mood: 'happy' });
+    drawCreature(ctx, id, 0, pad * scale, scale, pal, { silhouette, silColor: pal.dark, mood: 'happy', hat });
+    return cv;
+  }
+
+  /** أيقونة شيء صغير (طعام أو قبعة) كصورة */
+  function objThumb(name, pal, scale = 4, isHat) {
+    const rows = isHat ? HATS[name] : OBJ[name];
+    const cv = document.createElement('canvas');
+    cv.width = rows[0].length * scale; cv.height = rows.length * scale;
+    drawBitmap(cv.getContext('2d'), rows, 0, 0, scale, pal);
     return cv;
   }
 
@@ -335,7 +394,9 @@
     med:   ['..####..', '..#..#..', '###..###', '#......#', '#......#', '###..###', '..#..#..', '..####..'],
     stats: ['........', '......#.', '......#.', '....#.#.', '....#.#.', '..#.#.#.', '..#.#.#.', '########'],
     dex:   ['.##..##.', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '.##..##.', '...##...'],
-    sitter:['..####..', '.#....#.', '#..#...#', '#..#...#', '#..###.#', '#......#', '.#....#.', '..####..']
+    sitter:['..####..', '.#....#.', '#..#...#', '#..#...#', '#..###.#', '#......#', '.#....#.', '..####..'],
+    shop:  ['..####..', '.#....#.', '########', '#......#', '#.#..#.#', '#......#', '#......#', '########'],
+    family:['...##...', '..####..', '...##...', '#######.', '#..#..#.', '#..#..#.', '##.##.##', '##.##.##']
   };
 
   function iconSVG(name) {
@@ -347,5 +408,5 @@
     return `<svg viewBox="0 0 8 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
   }
 
-  NP.Sprites = { SPR, OBJ, drawBitmap, drawCreature, drawFace, drawObj, thumbnail, iconSVG };
+  NP.Sprites = { SPR, OBJ, HATS, drawBitmap, drawCreature, drawFace, drawObj, drawHat, thumbnail, objThumb, iconSVG };
 })(window.NP);

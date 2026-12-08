@@ -9,7 +9,10 @@
 
   const app = {
     save: NP.Storage.load() || E.createSave(),
-    persist() { NP.Storage.save(this.save); }
+    persist() {
+      if (NP.UI.app) NP.UI.checkAchievements();
+      NP.Storage.save(this.save);
+    }
   };
   NP.app = app;
 
@@ -43,6 +46,7 @@
     NP.Audio.setMuted(app.save.meta.muted);
     NP.UI.init(app);
     syncTime(true);
+    app.persist(); // يفحص الأوسمة المستحقة من الحفظ القديم
     if (app.save.sitter) setTimeout(() => NP.UI.toast('وضع المربّي مفعّل ⏸ — أوقفه من أيقونة المربّي'), 600);
 
     let last = performance.now(), logicAcc = 0, saveAcc = 0;
@@ -59,10 +63,10 @@
     requestAnimationFrame(loop);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) app.persist();
-      else syncTime(false);
+      if (document.hidden) { app.persist(); NP.Notify.schedule(app.save); }
+      else { NP.Notify.resume(app.save); syncTime(false); }
     });
-    window.addEventListener('pagehide', () => app.persist());
+    window.addEventListener('pagehide', () => { app.persist(); NP.Notify.schedule(app.save); });
 
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('sw.js').catch(() => { /* غير متاح في هذه البيئة */ });

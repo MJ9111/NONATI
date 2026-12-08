@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>نوناتي — صديقك الرقمي</title>
-  <meta name="claude:search" content="A virtual pet game in a retro handheld shell with a pixel LCD screen. Hatch an egg, feed, clean, play three mini-games and raise an original creature that evolves into different characters depending on how you care for it. Arabic interface with A, B and C buttons, day and night colors, and a collection book of discovered creatures.">
+  <meta name="claude:search" content="A virtual pet game in a retro handheld shell with a pixel LCD screen. Hatch an egg, feed, clean, play five mini-games, buy food, hats and backgrounds with coins, earn badges, and raise original creatures across generations that inherit traits. Random wishes, visitors and seasonal colds, phone notifications, and a shareable pixel card. Arabic interface with A, B and C buttons, day and night colors, and a collection book.">
   <meta name="description" content="لعبة حيوان أليف رقمي بطابع بكسل كلاسيكي.">
   <meta name="theme-color" content="#141a33">
   <meta name="mobile-web-app-capable" content="yes">
@@ -21,6 +21,8 @@
     <header class="device-top">
       <div class="brand"><b>NONATI</b><small>نوناتي</small></div>
       <div class="pills">
+        <button type="button" class="pill" id="shareBtn" aria-label="مشاركة بطاقة المخلوق">📸</button>
+        <button type="button" class="pill" id="notifyBtn" aria-label="التنبيهات">🔕</button>
         <button type="button" class="pill" id="muteBtn" aria-label="كتم الصوت">🔊</button>
         <button type="button" class="pill" id="helpBtn" aria-label="المساعدة">؟</button>
       </div>
@@ -52,6 +54,9 @@
   <script src="js/storage.js"></script>
   <script src="js/scene.js"></script>
   <script src="js/minigames.js"></script>
+  <script src="js/achievements.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/share.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

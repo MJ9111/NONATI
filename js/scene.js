@@ -24,7 +24,72 @@
   // نجوم ثابتة الموضع
   const STARS = [[6, 5], [14, 11], [23, 4], [31, 9], [40, 3], [47, 12], [55, 6], [12, 20], [36, 17], [52, 21], [4, 15], [60, 14]];
 
-  function drawBackground(ctx, pal, period, t) {
+  /** طبقة الخلفية المشتراة من المتجر (تُرسم خلف المخلوق وفوق السماء) */
+  function drawScenery(ctx, pal, bg, period, t) {
+    switch (bg) {
+      case 'garden': {
+        ctx.fillStyle = pal.mid;
+        ctx.fillRect(0, GY - 9, W, 1); ctx.fillRect(0, GY - 5, W, 1);
+        for (let x = 2; x < W; x += 8) { ctx.fillStyle = pal.mid; ctx.fillRect(x, GY - 11, 2, 11); ctx.fillStyle = pal.dark; ctx.fillRect(x, GY - 11, 2, 1); }
+        for (let x = 5; x < W; x += 13) {
+          const sway = Math.floor(t + x) % 2;
+          ctx.fillStyle = pal.dark; ctx.fillRect(x + sway, GY - 4, 1, 1); ctx.fillRect(x - 1 + sway, GY - 3, 3, 1);
+          ctx.fillStyle = pal.mid; ctx.fillRect(x, GY - 2, 1, 2);
+        }
+        break;
+      }
+      case 'sea': {
+        const hz = GY - 14;
+        ctx.fillStyle = pal.mid; ctx.fillRect(0, hz, W, 1);
+        for (let y = hz + 2; y < GY; y += 3) {
+          const off = Math.floor(t * 3 + y) % 6;
+          for (let x = -6 + off; x < W; x += 6) { ctx.fillRect(x, y, 2, 1); ctx.fillStyle = pal.fill; ctx.fillRect(x + 2, y - 1, 1, 1); ctx.fillStyle = pal.mid; }
+        }
+        S.drawObj(ctx, 'palm', 2, GY - 8, 1, pal);
+        break;
+      }
+      case 'city': {
+        const blds = [[0, 18, 9], [10, 26, 8], [19, 14, 10], [30, 22, 7], [38, 30, 9], [48, 17, 8], [57, 24, 10], [68, 20, 12]];
+        blds.forEach(([x, h, w], i) => {
+          ctx.fillStyle = pal.mid; ctx.fillRect(x, GY - h, w, h);
+          for (let wy = GY - h + 2; wy < GY - 2; wy += 3) for (let wx = x + 1; wx < x + w - 1; wx += 3) {
+            const lit = period === 'night' ? ((wx * 3 + wy * 7 + i) % 5 !== 0) : ((wx + wy) % 4 === 0);
+            ctx.fillStyle = lit ? pal.fill : pal.dark;
+            ctx.fillRect(wx, wy, 1, 1);
+          }
+        });
+        break;
+      }
+      case 'space': {
+        ctx.fillStyle = pal.dark;
+        for (let i = 0; i < 26; i++) {
+          const x = (i * 37) % W, y = (i * 23) % (GY - 8);
+          if ((Math.floor(t * 2) + i) % 5) ctx.fillRect(x, y, 1, 1);
+        }
+        S.drawObj(ctx, 'planet', 6, 6, 1, pal);
+        const cx = W - Math.floor((t * 9) % (W + 30));
+        ctx.fillStyle = pal.dark; ctx.fillRect(cx, 20, 2, 2);
+        ctx.fillStyle = pal.mid; ctx.fillRect(cx + 2, 20, 6, 1); ctx.fillRect(cx + 2, 21, 4, 1);
+        break;
+      }
+    }
+  }
+
+  /** طقس الفصل: ثلج أو بتلات أو أوراق */
+  function drawWeather(ctx, pal, t) {
+    const season = NP.SEASONS[NP.Engine.seasonOf(Date.now())];
+    if (!season || !season.weather) return;
+    const n = season.weather === 'snow' ? 14 : 7;
+    for (let i = 0; i < n; i++) {
+      const sp = season.weather === 'snow' ? 7 : 5;
+      const y = ((t * sp + i * 17) % (GY + 4)) - 2;
+      const x = (i * 29 + Math.round(Math.sin(t * 1.3 + i) * 3)) % W;
+      if (season.weather === 'snow') { ctx.fillStyle = pal.fill; ctx.fillRect(x, y, 1, 1); ctx.fillStyle = pal.mid; ctx.fillRect(x + 1, y, 1, 1); }
+      else { ctx.fillStyle = season.weather === 'leaves' ? pal.mid : pal.dark; ctx.fillRect(x, y, 2, 1); ctx.fillRect(x + (Math.floor(t * 3 + i) % 2), y + 1, 1, 1); }
+    }
+  }
+
+  function drawBackground(ctx, pal, period, t, bg) {
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
     // تدرّج سماء بتنقيط (dithering)
@@ -62,6 +127,7 @@
         ctx.fillRect(x, y, 1, 1);
       });
     }
+    if (bg) drawScenery(ctx, pal, bg, period, t);
     // الأرض
     ctx.fillStyle = pal.mid;
     ctx.fillRect(0, GY, W, 1);
@@ -77,8 +143,9 @@
   function drawMain(ctx, save, view, t) {
     const p = save.pet;
     const { pal, period } = paletteFor(save, Date.now());
-    drawBackground(ctx, pal, period, t);
+    drawBackground(ctx, pal, period, t, save.meta.bg);
     const anim = view.anim;
+    const hat = save.meta.hat;
 
     // البيضة
     if (p.stage === 'egg') {
@@ -131,7 +198,14 @@
       if (Math.floor(t * 2 + i) % 2) { ctx.fillStyle = pal.mid; ctx.fillRect(px + 1, py - 3, 1, 1); ctx.fillRect(px + 3, py - 4, 1, 1); }
     }
 
-    S.drawCreature(ctx, species, x, y, 2, pal, { mood, t, flip });
+    // الزائر
+    if (p.visitor && !p.asleep) drawVisitor(ctx, p.visitor.kind, pal, t);
+
+    S.drawCreature(ctx, species, x, y, 2, pal, { mood: mood === 'wish' ? 'normal' : mood, t, flip, hat });
+
+    // فقاعة الطلب
+    if (p.wish && !p.asleep && !p.sick && !anim) drawWish(ctx, p.wish.kind, pal, x, y, t);
+    if (!p.asleep) drawWeather(ctx, pal, t);
 
     // مؤثرات فوق المخلوق
     if (p.asleep) {
@@ -146,6 +220,31 @@
     // تنبيه
     if (NP.Engine.needsAttention(p) && !anim && Math.floor(t * 2) % 2 === 0) S.drawObj(ctx, 'excl', 2, 2, 1, pal);
     return pal;
+  }
+
+  function visitorPos(kind, t) {
+    if (kind === 'bird') return { x: 58 + Math.round(Math.sin(t * 1.4) * 6), y: 10 + Math.round(Math.sin(t * 3) * 2), w: 10, h: 8 };
+    if (kind === 'ghost') return { x: 64, y: 14 + Math.round(Math.sin(t * 2) * 3), w: 9, h: 10 };
+    return { x: 60 + Math.round(Math.sin(t * 0.3) * 4), y: GY - 7, w: 12, h: 7 };
+  }
+
+  function drawVisitor(ctx, kind, pal, t) {
+    const v = visitorPos(kind, t);
+    let spr = kind;
+    if (kind === 'bird' && Math.floor(t * 4) % 2) spr = 'birdUp';
+    S.drawObj(ctx, spr, v.x, v.y, 1, pal, { flip: kind !== 'ghost' });
+    if (Math.floor(t * 2) % 2) S.drawObj(ctx, 'excl', v.x + Math.floor(v.w / 2) - 1, v.y - 8, 1, pal, { mono: pal.mid });
+  }
+
+  function drawWish(ctx, kind, pal, x, y, t) {
+    const w = NP.WISHES[kind]; if (!w) return;
+    const bx = x < 30 ? x + 30 : x - 14, by = Math.max(1, y - 4) + (Math.floor(t * 2) % 2);
+    ctx.fillStyle = pal.dark; ctx.fillRect(bx, by, 13, 11);
+    ctx.fillStyle = pal.fill; ctx.fillRect(bx + 1, by + 1, 11, 9);
+    const tx = x < 30 ? bx - 1 : bx + 13;
+    ctx.fillStyle = pal.dark; ctx.fillRect(tx, by + 11, 1, 1); ctx.fillRect(x < 30 ? tx - 2 : tx + 2, by + 13, 1, 1);
+    const o = S.OBJ[w.icon];
+    S.drawObj(ctx, w.icon, bx + Math.floor((13 - o[0].length) / 2), by + Math.floor((11 - o.length) / 2), 1, pal);
   }
 
   function drawAnimFx(ctx, anim, pal, x, y, t) {
@@ -203,5 +302,13 @@
     return { x: x - 3, y: GY - 36, w: 38, h: 38 };
   }
 
-  NP.Scene = { drawMain, drawBackground, paletteFor, periodAt, creatureBounds };
+  /** مستطيل الزائر لاكتشاف اللمس */
+  function visitorBounds(save, t) {
+    const p = save.pet;
+    if (!p.visitor || p.asleep) return null;
+    const v = visitorPos(p.visitor.kind, t);
+    return { x: v.x - 4, y: v.y - 6, w: v.w + 8, h: v.h + 10 };
+  }
+
+  NP.Scene = { drawMain, drawBackground, paletteFor, periodAt, creatureBounds, visitorBounds };
 })(window.NP);

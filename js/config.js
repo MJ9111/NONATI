@@ -26,6 +26,12 @@ window.NP = window.NP || {};
     OFFLINE_HEALTH_FLOOR: 15,
     START_COINS: 20,
     SNACK_COST: 5,
+    WISH_HOURS: 2,               // مدة طلب المخلوق (ساعات لعب)
+    WISH_CHANCE: 0.22,           // احتمال ظهور طلب في كل ساعة لعب
+    VISITOR_HOURS: 0.75,         // مدة بقاء الزائر
+    VISITOR_CHANCE: 0.12,
+    SEASONAL_CHANCE: 0.03,       // احتمال المرض الموسمي في كل ساعة
+    RETIRE_HOURS: 72,            // عمر يمكن عنده للبالغ أن يسلّم بيضة للجيل التالي
     PET_COOLDOWN_MS: 3500,
     // معدلات التغيّر لكل ساعة لعب
     RATES: {
@@ -70,6 +76,88 @@ window.NP = window.NP || {};
       mischief: { normal: 'bomba',   elite: 'zigzag' }
     }
   };
+
+  // ===== المتجر =====
+  // food: يُخزَّن في الحقيبة ويُستخدم من قائمة الإطعام. hat / bg: تُشترى مرة وتُلبس أو تُفعّل.
+  NP.SHOP = {
+    food: [
+      { id: 'cake',  name: 'كعكة',        icon: '🍰', price: 12, sprite: 'cake',  fx: { hunger: 20, happy: 20, health: -1 }, weight: 2, desc: 'السعادة +20 · الشبع +20' },
+      { id: 'salad', name: 'سلطة',        icon: '🥗', price: 8,  sprite: 'salad', fx: { hunger: 25, health: 8 },             weight: 0, desc: 'الشبع +25 · الصحة +8' },
+      { id: 'juice', name: 'عصير طاقة',   icon: '🧃', price: 10, sprite: 'juice', fx: { energy: 35, happy: 5 },              weight: 0, desc: 'الطاقة +35' },
+      { id: 'soup',  name: 'حساء دافئ',   icon: '🍲', price: 14, sprite: 'soup',  fx: { hunger: 20, health: 15 }, cures: true, weight: 1, desc: 'يشفي المرض الموسمي · الصحة +15' }
+    ],
+    hat: [
+      { id: 'party',  name: 'قبعة حفلة',  icon: '🎉', price: 30, desc: 'مخروط ملوّن للاحتفالات' },
+      { id: 'beanie', name: 'قبعة صوف',   icon: '🧶', price: 35, desc: 'دافئة في ليالي الشتاء' },
+      { id: 'flower', name: 'زهرة',       icon: '🌼', price: 25, desc: 'زهرة صغيرة فوق الرأس' },
+      { id: 'bow',    name: 'فيونكة',     icon: '🎀', price: 30, desc: 'أنيقة دائماً' },
+      { id: 'tophat', name: 'قبعة رسمية', icon: '🎩', price: 50, desc: 'للمناسبات الكبرى' },
+      { id: 'crown',  name: 'تاج',        icon: '👑', price: 90, desc: 'للأبطال فقط' }
+    ],
+    bg: [
+      { id: 'garden', name: 'حديقة',      icon: '🌷', price: 40, desc: 'أزهار وسياج خشبي' },
+      { id: 'sea',    name: 'شاطئ',       icon: '🌊', price: 45, desc: 'أمواج ونخلة' },
+      { id: 'city',   name: 'مدينة',      icon: '🏙', price: 50, desc: 'أبراج ونوافذ مضيئة' },
+      { id: 'space',  name: 'فضاء',       icon: '🪐', price: 70, desc: 'كواكب ومذنّب' }
+    ]
+  };
+
+  // ===== الوراثة: صفة ينقلها المخلوق إلى الجيل التالي حسب مساره =====
+  NP.TRAITS = {
+    swift:  { name: 'رشيق',   icon: '🏃', desc: 'الطاقة تنفد أبطأ بـ 20%' },
+    calm:   { name: 'هادئ',   icon: '🍃', desc: 'الجوع أبطأ بـ 20%' },
+    tough:  { name: 'صلب',    icon: '🛡', desc: 'خطر المرض أقل بـ 35%' },
+    lucky:  { name: 'محظوظ',  icon: '🍀', desc: 'عملات إضافية 25% من الألعاب' },
+    cheery: { name: 'مرِح',   icon: '☀', desc: 'السعادة تنخفض أبطأ بـ 20%' }
+  };
+  NP.PATH_TRAIT = { active: 'swift', comfy: 'calm', mischief: 'tough' };
+
+  // ===== الأمراض الموسمية حسب شهر السنة الحقيقي =====
+  NP.SEASONS = {
+    winter: { months: [11, 0, 1], illness: 'زكام الشتاء',      icon: '🤧', weather: 'snow' },
+    spring: { months: [2, 3, 4],  illness: 'حساسية الربيع',    icon: '🌸', weather: 'petals' },
+    summer: { months: [5, 6, 7],  illness: 'ضربة شمس',         icon: '🥵', weather: null },
+    autumn: { months: [8, 9, 10], illness: 'إنفلونزا الخريف',  icon: '🍂', weather: 'leaves' }
+  };
+
+  // ===== طلبات المخلوق =====
+  NP.WISHES = {
+    meal:  { text: 'يشتهي وجبة 🍙',          icon: 'meal' },
+    snack: { text: 'يريد حلوى 🍬',           icon: 'candy' },
+    play:  { text: 'يريد أن يلعب 🎮',        icon: 'ball' },
+    pet:   { text: 'يريد مداعبة 💛',          icon: 'heart' },
+    cake:  { text: 'يحلم بكعكة من المتجر 🍰', icon: 'cake' },
+    clean: { text: 'يريد حمّاماً 🫧',         icon: 'bubble' }
+  };
+
+  // ===== الزوّار =====
+  NP.VISITORS = {
+    bird:  { name: 'سنونو ساعي البريد', gift: 'coins', desc: 'أحضر لك رسالة فيها عملات!' },
+    snail: { name: 'الحلزون بطّوط',     gift: 'food',  desc: 'ترك لك طعاماً من حديقته.' },
+    ghost: { name: 'الشبح اللطيف بوّو',  gift: 'happy', desc: 'لعب معه الغمّيضة فضحك كثيراً.' }
+  };
+
+  // ===== الأوسمة =====
+  NP.ACHIEVEMENTS = [
+    { id: 'hatch',     icon: '🐣', name: 'أول فقس',        desc: 'افقس أول بيضة',                 coins: 5 },
+    { id: 'teen',      icon: '🌱', name: 'يكبر بسرعة',     desc: 'وصول مخلوق إلى المراهقة',        coins: 10 },
+    { id: 'adult',     icon: '🌳', name: 'بالغ أخيراً',     desc: 'وصول مخلوق إلى البلوغ',          coins: 20 },
+    { id: 'elite',     icon: '★',  name: 'الشكل النادر',    desc: 'اكتشف شخصية نادرة',             coins: 40 },
+    { id: 'dexAll',    icon: '📖', name: 'الدفتر الكامل',   desc: 'اكتشف كل الشخصيات',             coins: 100 },
+    { id: 'games10',   icon: '🎮', name: 'لاعب متحمّس',     desc: 'العب 10 ألعاب',                  coins: 10 },
+    { id: 'games50',   icon: '🕹', name: 'محترف الألعاب',    desc: 'العب 50 لعبة',                   coins: 30 },
+    { id: 'allGames',  icon: '🎲', name: 'جرّب كل شيء',     desc: 'العب كل الألعاب الخمس',          coins: 15 },
+    { id: 'memory',    icon: '🧠', name: 'ذاكرة فولاذية',   desc: 'أنهِ لعبة الذاكرة بـ 10 محاولات أو أقل', coins: 20 },
+    { id: 'jumper',    icon: '🦘', name: 'قفّاز ماهر',      desc: 'اقفز فوق 15 عقبة في لعبة واحدة',  coins: 20 },
+    { id: 'rich',      icon: '🪙', name: 'كنز صغير',        desc: 'اجمع 150 عملة في وقت واحد',      coins: 0 },
+    { id: 'shopper',   icon: '🛍', name: 'أول مشترياتك',    desc: 'اشترِ أي شيء من المتجر',          coins: 5 },
+    { id: 'fashion',   icon: '🎩', name: 'خزانة أنيقة',     desc: 'امتلك 3 قبعات',                  coins: 20 },
+    { id: 'wishes5',   icon: '💭', name: 'قارئ الأفكار',    desc: 'حقّق 5 طلبات لصديقك',            coins: 20 },
+    { id: 'visitor',   icon: '👋', name: 'مضياف',           desc: 'رحّب بزائر',                     coins: 10 },
+    { id: 'seasonal',  icon: '🤧', name: 'طبيب المواسم',     desc: 'اشفِ مرضاً موسمياً',              coins: 15 },
+    { id: 'gen3',      icon: '🌳', name: 'سلالة عريقة',     desc: 'ربِّ ثلاثة أجيال',               coins: 25 },
+    { id: 'share',     icon: '📸', name: 'نجم المشاركة',    desc: 'شارك بطاقة مخلوقك',              coins: 10 }
+  ];
 
   // ألوان شاشة LCD: bg خلفية، fill حشوة المخلوق، mid ظل، dark الخطوط
   NP.PALETTES = {

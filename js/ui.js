@@ -7,14 +7,16 @@
   const E = NP.Engine, A = E.Actions, Au = NP.Audio, C = NP.CONFIG;
 
   const ICON_LIST = [
-    { id: 'feed', label: 'طعام' }, { id: 'play', label: 'لعب' }, { id: 'clean', label: 'تنظيف' }, { id: 'light', label: 'نوم' },
-    { id: 'med', label: 'دواء' }, { id: 'stats', label: 'الحالة' }, { id: 'dex', label: 'الدفتر' }, { id: 'sitter', label: 'المربّي' }
+    { id: 'feed', label: 'طعام' }, { id: 'play', label: 'لعب' }, { id: 'clean', label: 'تنظيف' }, { id: 'light', label: 'نوم' }, { id: 'med', label: 'دواء' },
+    { id: 'shop', label: 'المتجر' }, { id: 'stats', label: 'الحالة' }, { id: 'dex', label: 'الدفتر' }, { id: 'family', label: 'العائلة' }, { id: 'sitter', label: 'المربّي' }
   ];
+  const ICONS_PER_ROW = 5;
 
   const REASONS = {
     asleep: 'صديقك نائم… شششش 💤', full: 'شبعان! لا يريد المزيد', coins: 'لا تملك عملات كافية 🪙',
     alreadyClean: 'المكان نظيف أصلاً ✨', notTired: 'ليس متعباً الآن', notSick: 'ليس مريضاً! لا يحتاج دواء',
-    egg: 'البيضة لم تفقس بعد 🥚', sick: 'مريض! أعطه الدواء أولاً 💊', tired: 'متعب جداً للعب، دعه ينام'
+    egg: 'البيضة لم تفقس بعد 🥚', sick: 'مريض! أعطه الدواء أولاً 💊', tired: 'متعب جداً للعب، دعه ينام',
+    noItem: 'لا تملك هذا الطعام، اشترِه من المتجر 🛍', owned: 'تملكه مسبقاً', tooYoung: `يجب أن يكون بالغاً وعمره ${C.RETIRE_HOURS / 24} أيام على الأقل`
   };
   const STAT_INFO = [
     ['hunger', '🍙', 'الشبع'], ['happy', '💛', 'السعادة'], ['hygiene', '🫧', 'النظافة'], ['energy', '⚡', 'الطاقة'], ['health', '❤', 'الصحة']
@@ -23,6 +25,8 @@
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const speciesName = id => (NP.SPECIES[id] ? NP.SPECIES[id].name : 'بيضة');
+  const traitLabel = t => (t && NP.TRAITS[t] ? `${NP.TRAITS[t].icon} ${NP.TRAITS[t].name}` : '—');
+  const shopItem = (cat, id) => (NP.SHOP[cat] || []).find(x => x.id === id);
 
   // ================= الشاشة الرئيسية =================
   class MainScreen {
@@ -62,6 +66,8 @@
     }
     touch(x, y, down) {
       if (!down) return;
+      const vb = NP.Scene.visitorBounds(this.save, this.ui.t || 0);
+      if (vb && x >= vb.x && x <= vb.x + vb.w && y >= vb.y && y <= vb.y + vb.h) return this.greet();
       const b = NP.Scene.creatureBounds(this.save, this.view);
       if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) this.petIt();
     }
@@ -74,42 +80,73 @@
     }
 
     petIt() {
+      if (this.save.pet.visitor && !this.save.pet.asleep) return this.greet();
       const r = A.pet(this.save, Date.now());
       if (!r.ok) { if (r.reason === 'egg') { Au.play('tap'); this.ui.toast('البيضة دافئة… 🥚'); } else this.refuse(r.reason); return; }
       Au.play(r.cooldown ? 'tap' : 'happy');
       this.play('hearts', 1.1);
+      this.wishDone(r);
       this.ui.app.persist();
+    }
+
+    greet() {
+      const r = A.greet(this.save);
+      if (!r.ok) return;
+      const v = NP.VISITORS[r.kind];
+      Au.play('win');
+      this.play('hearts', 1.3);
+      let gift = '';
+      if (r.gift === 'coins') gift = `+${r.amount} 🪙`;
+      else if (r.gift === 'food') { const f = shopItem('food', r.food); gift = `${f.icon} ${f.name} في الحقيبة`; }
+      else gift = `💛 +${r.amount}`;
+      this.ui.showInfo(`<h3>👋 ${v.name}</h3><p class="desc">${v.desc}</p><p class="reward">${gift}</p>`);
+      this.ui.app.persist();
+    }
+
+    wishDone(r) {
+      if (r && r.wish) { Au.play('win'); this.ui.toast('حقّقت أمنيته! 💭 💛+15 🪙+5', 2600); }
     }
 
     activate(id) {
       const ui = this.ui, save = this.save, p = save.pet;
-      const eggOk = ['stats', 'dex', 'sitter'];
+      const eggOk = ['stats', 'dex', 'sitter', 'shop', 'family'];
       if (p.stage === 'egg' && !eggOk.includes(id)) return this.refuse('egg');
       Au.play('ok');
       switch (id) {
-        case 'feed':
+        case 'feed': {
+          const owned = NP.SHOP.food.filter(f => save.meta.inv[f.id] > 0);
+          const items = [
+            { label: '🍙 وجبة', sub: 'الشبع +30' },
+            { label: '🍬 حلوى', sub: `السعادة +15 · ${C.SNACK_COST} 🪙 (لديك ${save.meta.coins})` }
+          ].concat(owned.map(f => ({ label: `${f.icon} ${f.name} ×${save.meta.inv[f.id]}`, sub: f.desc })));
+          if (!owned.length) items.push({ label: '🛍 أطعمة خاصة', sub: 'من المتجر' });
           ui.push(new MenuScreen(ui, {
             title: '🍙 إطعام',
-            items: [
-              { label: '🍙 وجبة', sub: 'الشبع +30' },
-              { label: '🍬 حلوى', sub: `السعادة +15 · ${C.SNACK_COST} 🪙 (لديك ${save.meta.coins})` }
-            ],
+            items,
             onSelect: i => {
               ui.pop();
-              const r = i === 0 ? A.feedMeal(save) : A.feedSnack(save);
+              if (i >= 2 && !owned.length) return ui.push(new ShopScreen(ui, 'food'));
+              const food = i >= 2 ? owned[i - 2] : null;
+              const r = food ? A.useFood(save, food.id) : i === 0 ? A.feedMeal(save) : A.feedSnack(save);
               if (!r.ok) return this.refuse(r.reason);
               Au.play('eat');
-              this.play('eat', 1.6, { item: i === 0 ? 'meal' : 'candy', block: true, onEnd: () => { if (i === 1) { Au.play('happy'); this.play('hearts', 1); } } });
+              const sprite = food ? food.sprite : i === 0 ? 'meal' : 'candy';
+              this.play('eat', 1.6, { item: sprite, block: true, onEnd: () => {
+                if (i >= 1) { Au.play('happy'); this.play('hearts', 1); }
+                if (r.cured) ui.toast('الحساء الدافئ شفاه! 🍲');
+                this.wishDone(r);
+              } });
               ui.app.persist();
             }
           }));
           break;
+        }
         case 'play': {
           const r = A.canPlay(save);
           if (!r.ok) return this.refuse(r.reason);
           ui.push(new MenuScreen(ui, {
             title: '🎮 اختر لعبة',
-            items: NP.MiniGames.map(G => ({ label: G.info.name, sub: '' })),
+            items: NP.MiniGames.map(G => ({ label: G.info.name, sub: save.meta.gamesPlayed[G.info.id] ? `×${save.meta.gamesPlayed[G.info.id]}` : 'جديدة!' })),
             onSelect: i => { ui.pop(); ui.push(new GameScreen(ui, NP.MiniGames[i])); }
           }));
           break;
@@ -118,7 +155,7 @@
           const r = A.clean(save);
           if (!r.ok) return this.refuse(r.reason);
           Au.play('clean');
-          this.play('clean', 1.3, { poops: r.poops, block: true, onEnd: () => { ui.toast('نظيف ولامع! ✨'); } });
+          this.play('clean', 1.3, { poops: r.poops, block: true, onEnd: () => { ui.toast('نظيف ولامع! ✨'); this.wishDone(r); } });
           ui.app.persist();
           break;
         }
@@ -134,12 +171,23 @@
           const r = A.medicine(save);
           if (!r.ok) return this.refuse(r.reason);
           Au.play('heal');
-          this.play('heal', 1.6, { block: true, onEnd: () => ui.toast('تعافى تماماً! 💊') });
+          this.play('heal', 1.6, { block: true, onEnd: () => ui.toast(r.seasonal ? 'تعافى من المرض الموسمي! 💊' : 'تعافى تماماً! 💊') });
           ui.app.persist();
           break;
         }
         case 'stats': ui.push(new StatsScreen(ui)); break;
-        case 'dex': ui.push(new DexScreen(ui)); break;
+        case 'shop': ui.push(new ShopScreen(ui)); break;
+        case 'family': ui.push(new FamilyScreen(ui)); break;
+        case 'dex':
+          ui.push(new MenuScreen(ui, {
+            title: '📖 الدفتر',
+            items: [
+              { label: '📖 الشخصيات', sub: `${NP.DEX_ORDER.filter(k => save.meta.dex[k]).length}/${NP.DEX_ORDER.length}` },
+              { label: '🏅 الأوسمة', sub: `${NP.Achievements.count(save)}/${NP.ACHIEVEMENTS.length}` }
+            ],
+            onSelect: i => { ui.pop(); ui.push(i === 0 ? new DexScreen(ui) : new AchScreen(ui)); }
+          }));
+          break;
         case 'sitter':
           if (save.sitter) {
             A.toggleSitter(save); ui.app.persist(); ui.refreshBadges();
@@ -192,7 +240,7 @@
           const v = Math.round(p.stats[k]);
           return `<div class="stat ${v < 25 ? 'low' : ''}"><span>${ic} ${name}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`;
         }).join('');
-        const flags = [p.sick ? '🤒 مريض' : '', p.asleep ? '💤 نائم' : '', p.poops ? `💩 ×${p.poops}` : '', save.sitter ? '⏸ المربّي' : ''].filter(Boolean).join(' · ');
+        const flags = [p.sick ? (p.illness ? `${NP.SEASONS[p.illness].icon} ${NP.SEASONS[p.illness].illness}` : '🤒 مريض') : '', p.wish ? '💭 لديه أمنية' : '', p.visitor ? '👋 زائر' : '', p.asleep ? '💤 نائم' : '', p.poops ? `💩 ×${p.poops}` : '', save.sitter ? '⏸ المربّي' : ''].filter(Boolean).join(' · ');
         html = `<h3>📊 المؤشرات</h3>${rows}<p class="flags">${flags || '😊 كل شيء على ما يرام'}</p>`;
       } else {
         const path = p.path ? `${NP.PATHS[p.path].icon} ${NP.PATHS[p.path].name}` : '— لم يتحدد بعد';
@@ -206,6 +254,10 @@
             <dt>الجيل</dt><dd>${p.generation}</dd>
             <dt>الوزن</dt><dd>${p.weight} غ</dd>
             <dt>العملات</dt><dd>🪙 ${save.meta.coins}</dd>
+            <dt>الصفة الموروثة</dt><dd>${traitLabel(p.trait)}</dd>
+            ${p.parent ? `<dt>الأب</dt><dd>${speciesName(p.parent.species)} (ج${p.parent.gen})</dd>` : ''}
+            ${p.wish ? `<dt>أمنيته</dt><dd>${NP.WISHES[p.wish.kind].text}</dd>` : ''}
+            ${p.sick && p.illness ? `<dt>المرض</dt><dd>${NP.SEASONS[p.illness].icon} ${NP.SEASONS[p.illness].illness}</dd>` : ''}
             <dt>اتجاه النمو</dt><dd>${ev ? `⚡${ev.active} · 🍰${ev.comfy} · ⚠${ev.mistakes}` : '—'}</dd>
           </dl>`;
       }
@@ -288,12 +340,12 @@
     finish() {
       this.phase = 'result';
       const r = this.game.result();
-      A.applyGame(this.ui.app.save, r);
+      A.applyGame(this.ui.app.save, r, this.info.id);
       this.ui.app.persist();
       this.ui.hud('');
       Au.play(r.won ? 'win' : 'lose');
       this.ui.showOverlay(`<h3>${r.won ? '🏆 فوز رائع!' : '🙂 محاولة جيدة'}</h3><p class="desc">${r.summary}</p>
-        <p class="reward">💛 +${r.happy} سعادة &nbsp; 🪙 +${r.coins}</p>
+        <p class="reward">💛 +${r.happy} سعادة &nbsp; 🪙 +${r.coins}</p>${r.wish ? '<p class="desc center">💭 حقّقت أمنيته باللعب معه! 🪙+5</p>' : ''}
         <ul class="menu"><li data-idx="0" class="sel"><span>↩ عودة</span></li></ul>`);
     }
     exit() { this.ui.hud(''); }
@@ -332,15 +384,201 @@
     overlayTap() { this.restart(); }
     restart() {
       const ui = this.ui;
-      A.newGeneration(ui.app.save);
+      const r = A.newGeneration(ui.app.save);
       ui.app.persist();
       ui.main.view.anim = null; ui.main.view.x = 24;
       ui.stack = [ui.main];
       ui.main.enter();
       ui.refreshBadges();
       Au.play('hatch');
-      ui.toast(`الجيل ${ui.app.save.meta.generation}: بيضة جديدة! 🥚`);
+      ui.toast(`الجيل ${ui.app.save.meta.generation}: بيضة جديدة! 🥚${r.trait ? ` ورثت صفة ${NP.TRAITS[r.trait].name} ${NP.TRAITS[r.trait].icon}` : ''}`, 3400);
     }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= المتجر =================
+  const imgCache = {};
+  function cached(key, make) { if (!imgCache[key]) imgCache[key] = make().toDataURL(); return imgCache[key]; }
+  function bgThumb(bg) {
+    return cached('bg:' + bg, () => {
+      const cv = document.createElement('canvas'); cv.width = C.LCD_W; cv.height = C.LCD_H;
+      NP.Scene.drawBackground(cv.getContext('2d'), NP.PALETTES.day, 'day', 0.5, bg);
+      return cv;
+    });
+  }
+  const SHOP_CATS = [
+    { id: 'food', label: '🍰 أطعمة خاصة', sub: 'تُضاف إلى قائمة الإطعام' },
+    { id: 'hat', label: '🎩 قبعات', sub: 'يلبسها صديقك في كل المراحل' },
+    { id: 'bg', label: '🌷 خلفيات', sub: 'تزيّن شاشة اللعبة' }
+  ];
+
+  class ShopScreen {
+    constructor(ui, cat) { this.ui = ui; this.cat = cat || null; this.sel = 0; }
+    get save() { return this.ui.app.save; }
+    enter() { this.draw(); }
+    list() { return this.cat ? NP.SHOP[this.cat] : SHOP_CATS; }
+    thumb(it) {
+      const pal = NP.PALETTES.day, p = this.save.pet;
+      if (this.cat === 'food') return cached('food:' + it.sprite, () => NP.Sprites.objThumb(it.sprite, pal, 4));
+      if (this.cat === 'hat') {
+        const id = p.stage === 'egg' || p.stage === 'dead' ? 'nona' : p.species;
+        return cached(`hat:${id}:${it.id}`, () => NP.Sprites.thumbnail(id, pal, false, 3, it.id));
+      }
+      return bgThumb(it.id);
+    }
+    status(it) {
+      const m = this.save.meta;
+      if (this.cat === 'food') return `${it.price} 🪙 · لديك ×${m.inv[it.id] || 0}`;
+      const owned = (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
+      if (m[this.cat] === it.id) return '✔ مفعّلة · اضغط للإزالة';
+      if (owned) return 'تملكها · اضغط للتفعيل';
+      return `${it.price} 🪙`;
+    }
+    draw() {
+      const m = this.save.meta;
+      let body;
+      if (!this.cat) {
+        body = `<ul class="menu">${SHOP_CATS.map((c, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${c.label}</span><small>${c.sub}</small></li>`).join('')}</ul>`;
+      } else {
+        body = `<ul class="menu shop">${NP.SHOP[this.cat].map((it, i) => {
+          const owned = this.cat !== 'food' && (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
+          const poor = !owned && m.coins < it.price ? ' poor' : '';
+          return `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}${poor}"><img src="${this.thumb(it)}" alt="" class="${this.cat}"><span>${it.icon} ${it.name}<em>${it.desc}</em></span><small>${this.status(it)}</small></li>`;
+        }).join('')}</ul>`;
+      }
+      this.ui.showOverlay(`<h3>🛍 المتجر <small>🪙 ${m.coins}</small></h3>${body}<p class="hint">A تنقّل · B ${this.cat ? 'شراء/تفعيل' : 'اختيار'} · C رجوع</p>`);
+      const el = this.ui.overlay.querySelector('li.sel');
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    }
+    choose(i) {
+      if (!this.cat) { this.cat = SHOP_CATS[i].id; this.sel = 0; Au.play('ok'); return this.draw(); }
+      const it = NP.SHOP[this.cat][i], save = this.save, m = save.meta;
+      const owned = this.cat !== 'food' && (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
+      const r = owned ? A.equip(save, this.cat, it.id) : A.buy(save, this.cat, it.id);
+      if (!r.ok) { Au.play('refuse'); this.ui.toast(REASONS[r.reason] || 'لا يمكن الآن'); return; }
+      Au.play(owned ? 'ok' : 'coin');
+      if (!owned) this.ui.toast(this.cat === 'food' ? `اشتريت ${it.name} ${it.icon} — تجده في قائمة الإطعام` : `اشتريت ${it.name} ${it.icon} وفعّلتها!`);
+      else this.ui.toast(r.on ? `${it.icon} ${it.name} مفعّلة` : 'أُزيلت');
+      this.ui.app.persist();
+      this.draw();
+    }
+    press(btn) {
+      if (btn === 'A') { this.sel = (this.sel + 1) % this.list().length; Au.play('nav'); this.draw(); }
+      else if (btn === 'B') this.choose(this.sel);
+      else if (btn === 'C') { Au.play('back'); if (this.cat) { this.sel = SHOP_CATS.findIndex(c => c.id === this.cat); this.cat = null; this.draw(); } else this.ui.pop(); }
+    }
+    overlayTap(i) { if (i === undefined) return; this.sel = i; this.choose(i); }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= شجرة العائلة =================
+  class FamilyScreen {
+    constructor(ui) { this.ui = ui; }
+    enter() { this.draw(); }
+    draw() {
+      const save = this.ui.app.save, fam = save.meta.family, p = save.pet, pal = NP.PALETTES.day;
+      const node = (f, current) => {
+        const id = f.species === 'egg' ? 'egg' : f.species;
+        const img = thumb(id, pal, false);
+        const path = f.path ? NP.PATHS[f.path].icon : '';
+        return `<div class="fam-node${current ? ' current' : ''}">
+          <img src="${img}" alt=""><div><b>ج${f.gen} · ${speciesName(f.species)} ${path}${f.elite ? ' ★' : ''}</b>
+          <small>${current ? 'الآن' : `${E.formatAge(f.age)} · ${f.cause || ''}`} · صفة: ${traitLabel(f.trait)}</small></div></div>`;
+      };
+      const nodes = fam.slice().sort((a, b) => a.gen - b.gen).map(f => node(f, false));
+      if (p.stage !== 'dead' || !fam.some(f => f.gen === p.generation)) {
+        nodes.push(node({ gen: p.generation, species: p.stage === 'egg' ? 'egg' : p.species, path: p.path, trait: p.trait, elite: (NP.SPECIES[p.species] || {}).elite }, true));
+      }
+      const tree = nodes.join('<div class="fam-link">┃<span>يورّث</span></div>');
+      const can = A.canRetire(save);
+      const retire = p.stage === 'adult'
+        ? (can ? `<ul class="menu"><li data-idx="0" class="sel"><span>🥚 سلّم بيضة للجيل التالي</span><small>يتقاعد بسعادة</small></li></ul>`
+               : `<p class="desc center">عندما يبلغ عمره ${C.RETIRE_HOURS / 24} أيام يستطيع تسليم بيضة للجيل التالي.</p>`)
+        : '';
+      const tips = Object.keys(NP.TRAITS).map(k => `${NP.TRAITS[k].icon} <b>${NP.TRAITS[k].name}</b>: ${NP.TRAITS[k].desc}`).join('<br>');
+      this.ui.showOverlay(`<h3>🌳 شجرة العائلة <small>${fam.length + (p.stage === 'dead' ? 0 : 1)} جيل</small></h3>
+        <div class="fam">${tree}</div>${retire}
+        <details class="desc"><summary>الصفات الموروثة</summary>${tips}<br>⚡ النشاط يورّث «رشيق»، 🍰 الرفاهية «هادئ»، 🌀 الشقاوة «صلب»، والشكل النادر «محظوظ».</details>
+        <p class="hint">${can ? 'B تسليم البيضة · ' : ''}C رجوع</p>`);
+      const cur = this.ui.overlay.querySelector('.fam-node.current');
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    }
+    retire() {
+      const ui = this.ui, save = ui.app.save;
+      if (!A.canRetire(save)) return;
+      ui.push(new MenuScreen(ui, {
+        title: '🥚 جيل جديد',
+        desc: `سيتقاعد ${speciesName(save.pet.species)} بسعادة ويبقى في شجرة العائلة، وتبدأ بيضة جديدة ترث منه صفة.`,
+        items: [{ label: '✔ نعم، سلّم البيضة' }, { label: '✖ ليس الآن' }],
+        onSelect: i => {
+          if (i !== 0) return ui.pop();
+          const r = A.retire(save);
+          ui.app.persist();
+          ui.main.view.anim = null; ui.main.view.x = 24;
+          ui.popToMain(); ui.refreshBadges();
+          Au.play('hatch');
+          ui.toast(`الجيل ${save.meta.generation}: بيضة جديدة! 🥚${r.trait ? ` ورثت صفة ${NP.TRAITS[r.trait].name} ${NP.TRAITS[r.trait].icon}` : ''}`, 3400);
+        }
+      }));
+    }
+    press(btn) {
+      if (btn === 'B') { if (A.canRetire(this.ui.app.save)) { Au.play('ok'); this.retire(); } }
+      else if (btn === 'A') { const o = this.ui.overlay; o.scrollTop += o.clientHeight * 0.6; if (o.scrollTop + o.clientHeight >= o.scrollHeight - 2) o.scrollTop = 0; Au.play('nav'); }
+      else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
+    }
+    overlayTap(i) { if (i === 0) { Au.play('ok'); this.retire(); } }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= الأوسمة =================
+  class AchScreen {
+    constructor(ui) { this.ui = ui; this.sel = 0; }
+    enter() { this.draw(); }
+    draw() {
+      const save = this.ui.app.save, got = save.meta.ach;
+      const rows = NP.ACHIEVEMENTS.map((a, i) => `<div class="ach ${got[a.id] ? 'got' : 'locked'} ${i === this.sel ? 'sel' : ''}" data-idx="${i}">
+        <i>${got[a.id] ? a.icon : '🔒'}</i><div><b>${a.name}</b><small>${a.desc}</small></div><em>${a.coins ? `🪙${a.coins}` : ''}</em></div>`).join('');
+      this.ui.showOverlay(`<h3>🏅 الأوسمة <small>${NP.Achievements.count(save)}/${NP.ACHIEVEMENTS.length}</small></h3><div class="achs">${rows}</div><p class="hint">A تنقّل · C رجوع</p>`);
+      const el = this.ui.overlay.querySelector('.ach.sel');
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    }
+    press(btn) {
+      if (btn === 'A' || btn === 'B') { this.sel = (this.sel + 1) % NP.ACHIEVEMENTS.length; Au.play('nav'); this.draw(); }
+      else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
+    }
+    overlayTap(i) { if (i !== undefined) { this.sel = i; this.draw(); } }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= مشاركة البطاقة =================
+  class ShareScreen {
+    constructor(ui) { this.ui = ui; this.sel = 0; this.card = NP.Share.makeCard(ui.app.save); this.url = this.card.toDataURL('image/png'); }
+    enter() { this.draw(); }
+    draw() {
+      const items = ['📤 مشاركة', '⬇ حفظ الصورة'].map((l, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${l}</span></li>`).join('');
+      this.ui.showOverlay(`<h3>📸 بطاقة صديقك</h3><img class="card-preview" src="${this.url}" alt="بطاقة المخلوق"><ul class="menu row">${items}</ul><p class="hint">A تنقّل · B تأكيد · C رجوع</p>`);
+    }
+    async choose(i) {
+      const save = this.ui.app.save;
+      let r;
+      if (i === 0) r = await NP.Share.share(save, this.card);
+      else { NP.Share.download(await NP.Share.toBlob(this.card)); r = { ok: true, method: 'download' }; }
+      if (!r.ok) return;
+      save.meta.shared++;
+      this.ui.app.persist();
+      Au.play('win');
+      this.ui.toast(r.method === 'share' ? 'تمت المشاركة! 📸' : 'حُفظت الصورة في التنزيلات ⬇');
+    }
+    press(btn) {
+      if (btn === 'A') { this.sel = (this.sel + 1) % 2; Au.play('nav'); this.draw(); }
+      else if (btn === 'B') { Au.play('ok'); this.choose(this.sel); }
+      else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
+    }
+    overlayTap(i) { if (i !== undefined) { this.sel = i; this.choose(i); } }
     render(ctx, t) { return this.ui.main.render(ctx, t); }
     update(dt) { this.ui.main.update(dt); }
   }
@@ -368,6 +606,9 @@
       this.toastEl = document.getElementById('toast');
       this.badge = document.getElementById('sitterBadge');
       this.muteBtn = document.getElementById('muteBtn');
+      this.notifyBtn = document.getElementById('notifyBtn');
+      this.toastQueue = [];
+      this.t = 0;
       this.main = new MainScreen(this);
       this.stack = [this.main];
       this.buildIcons();
@@ -399,7 +640,7 @@
           if (this.screen !== this.main) this.popToMain();
           this.main.iconTap(i);
         });
-        (i < 4 ? top : bottom).appendChild(b);
+        (i < ICONS_PER_ROW ? top : bottom).appendChild(b);
         return b;
       });
     },
@@ -462,6 +703,12 @@
         if (!m) Au.play('ok');
       });
       document.getElementById('helpBtn').addEventListener('click', () => { Au.unlock(); Au.play('ok'); this.showHelp(); });
+      document.getElementById('shareBtn').addEventListener('click', () => {
+        Au.unlock(); Au.play('ok');
+        if (this.screen instanceof DeadScreen) return;
+        this.popToMain(); this.push(new ShareScreen(this));
+      });
+      this.notifyBtn.addEventListener('click', () => { Au.unlock(); Au.play('ok'); if (!(this.screen instanceof DeadScreen)) this.showNotifySettings(); });
       // منع التكبير بالنقر المزدوج والقائمة الطويلة
       document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
       document.addEventListener('gesturestart', e => e.preventDefault());
@@ -476,7 +723,58 @@
         يمكنك لمس الأيقونات والمخلوق مباشرة. على الحاسوب: ← أو A، → أو S/Enter، Esc أو D.</p>
         <p class="desc">🌱 المراحل: بيضة ← رضيع (ساعة) ← طفل (12 س) ← مراهق (36 س) ← بالغ.</p>
         <p class="desc">⚡ لعب كثير وسعادة عالية = شخصية رياضية.<br>🍰 إطعام ونوم ونظافة مثالية = شخصية ممتلئة لطيفة.<br>🌀 عناية متذبذبة = شخصية مشاغبة.<br>★ رعاية بلا أي إهمال تفتح الشكل النادر.</p>
+        <p class="desc">🛍 اجمع العملات من الألعاب واشترِ أطعمة خاصة وقبعات وخلفيات. 🏅 الأوسمة تمنحك عملات إضافية.</p>
+        <p class="desc">💭 أحياناً يتمنى صديقك شيئاً بعينه، حقّقه لتنال مكافأة. 👋 والمس الزوّار لتحصل على هدية. 🤧 الأمراض الموسمية تتبع فصل السنة.</p>
+        <p class="desc">🌳 كل جيل جديد يرث صفة من أبيه. البالغ الكبير يستطيع تسليم بيضة للجيل التالي من شاشة العائلة.</p>
+        <p class="desc">🔔 فعّل التنبيهات من الزر أعلى الجهاز، و📸 شارك بطاقة صديقك.</p>
         <p class="desc">⏸ وضع المربّي يجمّد كل شيء أثناء انشغالك. الغياب الطويل يُحسب بلطف، ولا يموت صديقك في غياب أقل من 48 ساعة.</p>`));
+    },
+
+    showInfo(html) { this.push(new InfoScreen(this, html)); },
+
+    showNotifySettings() {
+      const save = this.app.save, N = NP.Notify;
+      this.popToMain();
+      if (!N.supported()) {
+        const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        return this.showInfo(`<h3>🔔 التنبيهات</h3><p class="desc">${ios
+          ? 'على آيفون تعمل التنبيهات بعد تثبيت نوناتي على الشاشة الرئيسية (زر المشاركة ← «إضافة إلى الشاشة الرئيسية») ثم فتحه من هناك.'
+          : 'هذا المتصفح لا يدعم التنبيهات.'}</p>`);
+      }
+      const on = N.enabled(save);
+      this.push(new MenuScreen(this, {
+        title: '🔔 التنبيهات',
+        desc: on ? 'التنبيهات مفعّلة: يصلك إشعار حين يجوع صديقك أو يمرض أو يتّسخ المكان.'
+                 : 'فعّل التنبيهات ليصلك إشعار على الهاتف حين يجوع صديقك أو يمرض. تعمل أفضل حين يكون نوناتي مثبّتاً على الشاشة الرئيسية.',
+        items: on ? [{ label: '🔕 إيقاف التنبيهات' }, { label: '🔔 إشعار تجريبي' }] : [{ label: '🔔 تفعيل التنبيهات' }, { label: '✖ ليس الآن' }],
+        onSelect: async i => {
+          this.pop();
+          if (on && i === 0) { N.disable(save); this.app.persist(); this.refreshBadges(); return this.toast('أُوقفت التنبيهات 🔕'); }
+          if (on && i === 1) { N.show('نوناتي 🐣', 'هكذا ستصلك التنبيهات!', 'test'); return; }
+          if (i !== 0) return;
+          const r = await N.enable(save);
+          this.app.persist(); this.refreshBadges();
+          if (r.ok) { this.toast('فُعّلت التنبيهات 🔔'); N.show('نوناتي 🐣', 'ستصلك التنبيهات عندما يحتاجك صديقك.', 'test'); }
+          else this.toast(r.reason === 'denied' ? 'رُفض الإذن. فعّله من إعدادات المتصفح للموقع' : 'التنبيهات غير مدعومة هنا');
+        }
+      }));
+    },
+
+    /** يفحص الأوسمة بعد كل حفظ */
+    checkAchievements() {
+      const got = NP.Achievements.check(this.app.save);
+      got.forEach(a => this.queueToast(`🏅 وسام جديد: ${a.name}${a.coins ? ` · 🪙+${a.coins}` : ''}`));
+    },
+    queueToast(msg) {
+      this.toastQueue.push(msg);
+      if (!this.toastBusy) this.flushToasts();
+    },
+    flushToasts() {
+      const msg = this.toastQueue.shift();
+      if (!msg) { this.toastBusy = false; return; }
+      this.toastBusy = true;
+      const delay = this.toastEl.classList.contains('show') ? 2300 : 0;
+      setTimeout(() => { Au.play('coin'); this.toast(msg, 2600); setTimeout(() => this.flushToasts(), 2700); }, delay);
     },
 
     showOverlay(html, cls) {
@@ -496,7 +794,10 @@
       this.badge.classList.toggle('show', !!s.sitter);
       this.muteBtn.textContent = s.meta.muted ? '🔇' : '🔊';
       this.muteBtn.setAttribute('aria-label', s.meta.muted ? 'تشغيل الصوت' : 'كتم الصوت');
-      this.iconEls[7].classList.toggle('on', !!s.sitter);
+      this.iconEls[ICON_LIST.findIndex(i => i.id === 'sitter')].classList.toggle('on', !!s.sitter);
+      const nOn = NP.Notify.enabled(s);
+      this.notifyBtn.textContent = nOn ? '🔔' : '🔕';
+      this.notifyBtn.setAttribute('aria-label', nOn ? 'التنبيهات مفعّلة' : 'تفعيل التنبيهات');
     },
 
     applyPalette(pal) {
@@ -513,6 +814,7 @@
     },
 
     frame(dt, t) {
+      this.t = t;
       const s = this.screen;
       if (s.update) s.update(dt);
       const pal = s.render(this.ctx, t);
@@ -537,8 +839,16 @@
           case 'exhausted': if (!quiet) { Au.play('sleep'); this.toast('غلبه النعاس فنام 💤'); } break;
           case 'wake': if (!quiet) { Au.play('wake'); this.toast('استيقظ نشيطاً! ☀'); } break;
           case 'death': died = true; break;
+          case 'wish': if (!quiet) { Au.play('signal'); this.toast(`💭 ${NP.WISHES[ev.kind].text}`, 2800); } break;
+          case 'wishFail': if (!quiet) this.toast('لم تتحقق أمنيته… 😔'); break;
+          case 'visitor': if (!quiet) { Au.play('alert'); this.toast(`👋 جاء زائر: ${NP.VISITORS[ev.kind].name}! المسه للترحيب`, 3000); } break;
+          case 'visitorLeft': if (!quiet) this.toast(`غادر ${NP.VISITORS[ev.kind].name} 👋`); break;
         }
       });
+      // إشعار المرض الموسمي باسمه
+      const seasonal = events.find(ev => ev.type === 'sick' && ev.seasonal);
+      if (seasonal && !quiet) this.toast(`${NP.SEASONS[seasonal.seasonal].icon} أصابه ${NP.SEASONS[seasonal.seasonal].illness}! الدواء أو الحساء الدافئ يشفيه`, 3200);
+      NP.Notify.onEvents(this.app.save, events);
       if (evolved && !died) {
         Au.play('evolve');
         const name = speciesName(evolved.to);
