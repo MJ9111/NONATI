@@ -45,7 +45,7 @@
     postSchedule([]);
   }
 
-  const name = save => (NP.SPECIES[save.pet.species] || { name: 'صديقك' }).name;
+  const name = save => save.pet.name || (NP.SPECIES[save.pet.species] || { name: 'صديقك' }).name;
 
   /** إشعار فوري لأحداث المحرك عندما تكون الصفحة مخفية */
   function onEvents(save, events) {
