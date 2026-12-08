@@ -1,7 +1,8 @@
 {
+  "id": "./index.html",
   "name": "NONATI نوناتي — صديقك الرقمي",
   "short_name": "نوناتي",
-  "description": "لعبة حيوان أليف رقمي بطابع بكسل كلاسيكي",
+  "description": "لعبة حيوان أليف رقمي بطابع بكسل كلاسيكي: افقس البيضة، اعتنِ بمخلوقك، والعب معه حتى يكبر.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
@@ -11,8 +12,27 @@
   "background_color": "#141a33",
   "theme_color": "#141a33",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": [
+    "games",
+    "entertainment"
   ]
 }
