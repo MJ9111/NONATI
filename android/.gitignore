@@ -1,0 +1,6 @@
+# مفتاح التوقيع وكلمات مروره لا تُرفع أبداً إلى GitHub
+*.keystore
+*.jks
+signing-key-info.txt
+*.aab
+*.apk
