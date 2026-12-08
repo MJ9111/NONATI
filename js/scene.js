@@ -75,6 +75,44 @@
     }
   }
 
+  /** أثاث الغرفة في أماكنه الثلاثة */
+  function drawRoom(ctx, pal, room) {
+    if (!room) return;
+    const put = (id, place) => {
+      const o = S.OBJ[id]; if (!o) return;
+      const w = o[0].length, h = o.length;
+      if (place === 'wall') S.drawObj(ctx, id, 34 - Math.floor(w / 2), 6, 1, pal);
+      else if (place === 'left') S.drawObj(ctx, id, 1, GY - h, 1, pal);
+      else S.drawObj(ctx, id, W - 1 - w, GY - h, 1, pal);
+    };
+    ['wall', 'left', 'right'].forEach(k => { if (room[k]) put(room[k], k); });
+  }
+
+  /** زينة المناسبة الجارية */
+  function drawEvent(ctx, pal, ev, t) {
+    if (ev === 'ramadan') {
+      ctx.fillStyle = pal.mid;
+      for (let x = 0; x < 62; x++) ctx.fillRect(x, 1 + Math.round(Math.sin(x / 9) * 1), 1, 1);
+      [6, 20, 34, 48].forEach((x, i) => {
+        const sw = Math.round(Math.sin(t * 2 + i) * 1);
+        S.drawObj(ctx, 'lantern', x + sw, 3, 1, pal);
+        if (Math.floor(t * 3 + i) % 3 === 0) { ctx.fillStyle = pal.fill; ctx.fillRect(x + 2 + sw, 6, 1, 1); }
+      });
+    } else if (ev === 'eidFitr' || ev === 'eidAdha') {
+      [[4, 0], [12, 1.3], [58, 2.1]].forEach(([x, ph]) => S.drawObj(ctx, 'balloon', x, 6 + Math.round(Math.sin(t * 1.5 + ph) * 2), 1, pal));
+      ctx.fillStyle = pal.dark;
+      for (let i = 0; i < 8; i++) { const fx = (i * 23 + Math.floor(t * 6)) % W, fy = (Math.floor(t * 14) + i * 9) % (GY - 6); ctx.fillRect(fx, fy, 1, 1); }
+    } else if (ev === 'newYear') {
+      [[16, 12, 0], [44, 8, 0.7], [60, 16, 1.4]].forEach(([cx, cy, ph]) => {
+        const k = ((t + ph) % 2.1) / 2.1;
+        if (k < 0.25) { ctx.fillStyle = pal.mid; ctx.fillRect(cx, cy + Math.round((0.25 - k) * 120), 1, 2); return; }
+        const r = Math.round((k - 0.25) * 12);
+        ctx.fillStyle = k > 0.8 ? pal.mid : pal.dark;
+        for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4; ctx.fillRect(cx + Math.round(Math.cos(ang) * r), cy + Math.round(Math.sin(ang) * r), 1, 1); }
+      });
+    }
+  }
+
   /** طقس الفصل: ثلج أو بتلات أو أوراق */
   function drawWeather(ctx, pal, t) {
     const season = NP.SEASONS[NP.Engine.seasonOf(Date.now())];
@@ -146,6 +184,9 @@
     drawBackground(ctx, pal, period, t, save.meta.bg);
     const anim = view.anim;
     const hat = save.meta.hat;
+    drawRoom(ctx, pal, save.meta.room);
+    const ev = NP.Engine.eventOn(Date.now());
+    if (ev && !p.asleep) drawEvent(ctx, pal, ev, t);
 
     // البيضة
     if (p.stage === 'egg') {
@@ -186,6 +227,11 @@
           x = 24; y = GY - 32;
           break;
         case 'hatch': mood = 'happy'; x = 24; break;
+        case 'train':
+          mood = k > 0.85 ? 'happy' : 'normal';
+          if (anim.skill === 'spd') { x = 4 + Math.round(Math.abs(Math.sin(anim.t * 5)) * 40); flip = Math.cos(anim.t * 5) * Math.sin(anim.t * 5) > 0; }
+          else { x = 24; if (anim.skill === 'str') y += Math.floor(anim.t * 4) % 2; }
+          break;
       }
     }
 
@@ -286,6 +332,17 @@
           S.drawObj(ctx, 'sparkle', x - 6, y + 4, 1, pal);
           S.drawObj(ctx, 'sparkle', x + 33, y + 10, 1, pal);
           S.drawObj(ctx, 'sparkle', x + 14, y - 6, 1, pal);
+        }
+        break;
+      case 'train':
+        if (anim.skill === 'str') S.drawObj(ctx, 'dumbbell', x + 7, y - 12 + (Math.floor(anim.t * 4) % 2 ? 0 : 4), 2, pal);
+        else if (anim.skill === 'int') {
+          S.drawObj(ctx, 'book', x + 9, y + 19, 2, pal);
+          if (Math.floor(anim.t * 3) % 2) S.drawObj(ctx, 'sparkle', x + 26, y - 2, 1, pal);
+        } else {
+          ctx.fillStyle = pal.mid;
+          const right = Math.cos(anim.t * 5) * Math.sin(anim.t * 5) > 0;
+          for (let i = 0; i < 3; i++) ctx.fillRect(x + (right ? -6 : 34), y + 12 + i * 5, 5, 1);
         }
         break;
       case 'refuse':

@@ -1,10 +1,10 @@
 /* NONATI — service worker: يخزّن ملفات اللعبة لتعمل دون إنترنت، ويسلّم التنبيهات المجدولة */
-const CACHE = 'nonati-v2';
+const CACHE = 'nonati-v3';
 const NOTE_CACHE = 'nonati-notify';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/sprites.js', './js/audio.js', './js/engine.js', './js/storage.js',
-  './js/scene.js', './js/minigames.js', './js/achievements.js', './js/notify.js', './js/share.js',
+  './js/scene.js', './js/minigames.js', './js/achievements.js', './js/notify.js', './js/share.js', './js/backup.js',
   './js/ui.js', './js/main.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
 ];

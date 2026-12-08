@@ -47,6 +47,7 @@
     NP.UI.init(app);
     syncTime(true);
     app.persist(); // يفحص الأوسمة المستحقة من الحفظ القديم
+    NP.UI.checkDaily();
     if (app.save.sitter) setTimeout(() => NP.UI.toast('وضع المربّي مفعّل ⏸ — أوقفه من أيقونة المربّي'), 600);
 
     let last = performance.now(), logicAcc = 0, saveAcc = 0;
@@ -64,7 +65,7 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { app.persist(); NP.Notify.schedule(app.save); }
-      else { NP.Notify.resume(app.save); syncTime(false); }
+      else { NP.Notify.resume(app.save); syncTime(false); NP.UI.checkDaily(); }
     });
     window.addEventListener('pagehide', () => { app.persist(); NP.Notify.schedule(app.save); });
 

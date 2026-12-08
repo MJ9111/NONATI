@@ -13,6 +13,8 @@ window.NP = window.NP || {};
     SAVE_KEY: 'nonati.save.v1',
     SPEED: speed,
     // ?period=day|sunset|night لتجربة ألوان الشاشة دون انتظار الوقت الحقيقي
+    // ?event=ramadan|eidFitr|eidAdha|newYear لتجربة المناسبات
+    FORCE_EVENT: params.get('event') || null,
     FORCE_PERIOD: ['day', 'sunset', 'night'].includes(params.get('period')) ? params.get('period') : null,
     HATCH_SECONDS: 8,            // ثوانٍ حقيقية حتى تفقس البيضة
     LCD_W: 80,
@@ -66,7 +68,35 @@ window.NP = window.NP || {};
     zigzag:  { name: 'زِكزاك', stage: 'adult', path: 'mischief', elite: true,  desc: 'مهرّج غريب الأطوار، لا أحد يتوقعه.' }
   };
 
-  NP.DEX_ORDER = ['nona', 'piko', 'sprint', 'mochi', 'grimmy', 'volt', 'star', 'pudding', 'cloudy', 'bomba', 'zigzag'];
+  // تطورات سرية تفتحها المهارات المدرَّبة (بدل الشكل العادي عند البلوغ)
+  Object.assign(NP.SPECIES, {
+    golem: { name: 'صخرون', stage: 'adult', path: null, secret: 'str', desc: 'قوي كالجبل، يحمل الصخور كأنها ريش.' },
+    sage:  { name: 'حكيم',  stage: 'adult', path: null, secret: 'int', desc: 'نظاراته تلمع كلما خطرت له فكرة.' },
+    comet: { name: 'شهاب',  stage: 'adult', path: null, secret: 'spd', desc: 'أسرع من ظلّه، يترك خطوطاً خلفه.' }
+  });
+
+  NP.DEX_ORDER = ['nona', 'piko', 'sprint', 'mochi', 'grimmy', 'volt', 'star', 'pudding', 'cloudy', 'bomba', 'zigzag', 'golem', 'sage', 'comet'];
+
+  // ===== المهارات =====
+  NP.SKILLS = {
+    str: { name: 'القوة',  icon: '💪', train: 'رفع الأثقال', secret: 'golem' },
+    int: { name: 'الذكاء', icon: '🧠', train: 'قراءة كتاب', secret: 'sage' },
+    spd: { name: 'السرعة', icon: '💨', train: 'الركض',       secret: 'comet' }
+  };
+  NP.SECRET_SKILL = 60;           // مستوى المهارة الذي يفتح التطور السري
+  NP.GAME_SKILL = { direction: 'int', catch: 'spd', reaction: 'spd', memory: 'int', jump: 'str' };
+
+  // ===== المناسبات (تُحسب من التقويم الحقيقي، هجري وميلادي) =====
+  NP.EVENTS = {
+    ramadan: { name: 'رمضان كريم',   icon: '🌙', hat: 'taqiya',  greet: 'رمضان كريم! زيّنّا الشاشة بالفوانيس 🏮' },
+    eidFitr: { name: 'عيد الفطر',     icon: '🎉', hat: 'tarbush', greet: 'عيد فطر سعيد! 🎈 العيدية مضاعفة اليوم' },
+    eidAdha: { name: 'عيد الأضحى',    icon: '🐑', hat: 'starhat', greet: 'عيد أضحى مبارك! 🎈 العيدية مضاعفة اليوم' },
+    newYear: { name: 'رأس السنة',     icon: '🎆', hat: 'firehat', greet: 'سنة سعيدة! 🎆 ألعاب نارية في السماء' }
+  };
+
+  // ===== المكافأة اليومية (تتكرر كل 7 أيام متتالية) =====
+  NP.DAILY = [5, 8, 10, 12, 15, 20, 30];
+  NP.DAILY_FOOD_DAY = 7;           // اليوم السابع يضيف طعاماً خاصاً
 
   NP.EVOLUTION = {
     teen:  { active: 'sprint', comfy: 'mochi', mischief: 'grimmy' },
@@ -92,7 +122,23 @@ window.NP = window.NP || {};
       { id: 'flower', name: 'زهرة',       icon: '🌼', price: 25, desc: 'زهرة صغيرة فوق الرأس' },
       { id: 'bow',    name: 'فيونكة',     icon: '🎀', price: 30, desc: 'أنيقة دائماً' },
       { id: 'tophat', name: 'قبعة رسمية', icon: '🎩', price: 50, desc: 'للمناسبات الكبرى' },
-      { id: 'crown',  name: 'تاج',        icon: '👑', price: 90, desc: 'للأبطال فقط' }
+      { id: 'crown',  name: 'تاج',        icon: '👑', price: 90, desc: 'للأبطال فقط' },
+      // أزياء محدودة: تظهر في المتجر أثناء مناسبتها فقط، وتبقى لك إلى الأبد بعد شرائها
+      { id: 'taqiya',  name: 'طاقية رمضان',    icon: '🌙', price: 25, event: 'ramadan', desc: 'محدودة: رمضان فقط' },
+      { id: 'tarbush', name: 'طربوش العيد',    icon: '🎉', price: 25, event: 'eidFitr', desc: 'محدودة: عيد الفطر فقط' },
+      { id: 'starhat', name: 'قبعة النجوم',    icon: '⭐', price: 25, event: 'eidAdha', desc: 'محدودة: عيد الأضحى فقط' },
+      { id: 'firehat', name: 'قبعة الألعاب النارية', icon: '🎆', price: 25, event: 'newYear', desc: 'محدودة: رأس السنة فقط' }
+    ],
+    // أثاث الغرفة: لكل قطعة مكان (جدار، يسار، يمين). كل مكان مزيّن يبطئ هبوط السعادة 5%
+    decor: [
+      { id: 'clock',    name: 'ساعة حائط',   icon: '🕰', price: 30, slot: 'wall',  desc: 'على الجدار' },
+      { id: 'window',   name: 'نافذة',        icon: '🪟', price: 35, slot: 'wall',  desc: 'على الجدار' },
+      { id: 'painting', name: 'لوحة',         icon: '🖼', price: 40, slot: 'wall',  desc: 'على الجدار' },
+      { id: 'plant',    name: 'نبتة',         icon: '🪴', price: 25, slot: 'left',  desc: 'الزاوية اليسرى' },
+      { id: 'lamp',     name: 'مصباح',        icon: '💡', price: 30, slot: 'left',  desc: 'الزاوية اليسرى' },
+      { id: 'toybox',   name: 'صندوق ألعاب',  icon: '🧸', price: 35, slot: 'right', desc: 'الزاوية اليمنى' },
+      { id: 'teddy',    name: 'دبدوب',        icon: '🐻', price: 30, slot: 'right', desc: 'الزاوية اليمنى' },
+      { id: 'cushion',  name: 'وسادة نوم',    icon: '🛏', price: 25, slot: 'right', desc: 'الزاوية اليمنى' }
     ],
     bg: [
       { id: 'garden', name: 'حديقة',      icon: '🌷', price: 40, desc: 'أزهار وسياج خشبي' },
@@ -156,7 +202,14 @@ window.NP = window.NP || {};
     { id: 'visitor',   icon: '👋', name: 'مضياف',           desc: 'رحّب بزائر',                     coins: 10 },
     { id: 'seasonal',  icon: '🤧', name: 'طبيب المواسم',     desc: 'اشفِ مرضاً موسمياً',              coins: 15 },
     { id: 'gen3',      icon: '🌳', name: 'سلالة عريقة',     desc: 'ربِّ ثلاثة أجيال',               coins: 25 },
-    { id: 'share',     icon: '📸', name: 'نجم المشاركة',    desc: 'شارك بطاقة مخلوقك',              coins: 10 }
+    { id: 'share',     icon: '📸', name: 'نجم المشاركة',    desc: 'شارك بطاقة مخلوقك',              coins: 10 },
+    { id: 'named',     icon: '✏', name: 'اسم على مسمّى',    desc: 'سمِّ صديقك',                     coins: 5 },
+    { id: 'trainer',   icon: '🏋', name: 'مدرّب',            desc: 'ارفع أي مهارة إلى 50',            coins: 15 },
+    { id: 'secret',    icon: '🔮', name: 'التطور السري',     desc: 'اكتشف شخصية سرية',               coins: 50 },
+    { id: 'decorator', icon: '🛋', name: 'مصمّم ديكور',      desc: 'زيّن الأماكن الثلاثة في الغرفة',  coins: 20 },
+    { id: 'streak7',   icon: '📅', name: 'أسبوع كامل',       desc: 'ادخل 7 أيام متتالية',             coins: 25 },
+    { id: 'eventHat',  icon: '🎁', name: 'زيّ المناسبة',      desc: 'اشترِ زياً محدوداً',              coins: 10 },
+    { id: 'backup',    icon: '💾', name: 'في أمان',          desc: 'صدّر نسخة احتياطية',              coins: 5 }
   ];
 
   // ألوان شاشة LCD: bg خلفية، fill حشوة المخلوق، mid ظل، dark الخطوط

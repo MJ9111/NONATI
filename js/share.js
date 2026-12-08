@@ -57,11 +57,11 @@
 
     // المعلومات
     const sp = NP.SPECIES[p.species];
-    const name = p.stage === 'egg' ? 'بيضة' : (sp ? sp.name : '؟');
+    const name = p.stage === 'egg' ? 'بيضة' : (p.name || (sp ? sp.name : '؟'));
     ctx.fillStyle = '#3a2b2b'; ctx.font = `900 30px ${FONT}`;
     ctx.fillText(name + (sp && sp.elite ? ' ★' : ''), CW / 2, 364);
     ctx.font = `600 14px ${FONT}`; ctx.fillStyle = '#6b5555';
-    if (sp) ctx.fillText(sp.desc, CW / 2, 388);
+    if (sp) ctx.fillText(p.name ? `${sp.name} · ${sp.desc}` : sp.desc, CW / 2, 388);
 
     const path = p.path ? `${NP.PATHS[p.path].icon} ${NP.PATHS[p.path].name.replace('مسار ', '')}` : '—';
     const trait = p.trait ? `${NP.TRAITS[p.trait].icon} ${NP.TRAITS[p.trait].name}` : '—';

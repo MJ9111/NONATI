@@ -16,7 +16,8 @@
     asleep: 'صديقك نائم… شششش 💤', full: 'شبعان! لا يريد المزيد', coins: 'لا تملك عملات كافية 🪙',
     alreadyClean: 'المكان نظيف أصلاً ✨', notTired: 'ليس متعباً الآن', notSick: 'ليس مريضاً! لا يحتاج دواء',
     egg: 'البيضة لم تفقس بعد 🥚', sick: 'مريض! أعطه الدواء أولاً 💊', tired: 'متعب جداً للعب، دعه ينام',
-    noItem: 'لا تملك هذا الطعام، اشترِه من المتجر 🛍', owned: 'تملكه مسبقاً', tooYoung: `يجب أن يكون بالغاً وعمره ${C.RETIRE_HOURS / 24} أيام على الأقل`
+    noItem: 'لا تملك هذا الطعام، اشترِه من المتجر 🛍', expired: 'انتهت المناسبة، هذا الزي غير متاح الآن',
+    hungry: 'جائع جداً للتدريب، أطعمه أولاً 🍙', emptyName: 'اكتب اسماً أولاً', owned: 'تملكه مسبقاً', tooYoung: `يجب أن يكون بالغاً وعمره ${C.RETIRE_HOURS / 24} أيام على الأقل`
   };
   const STAT_INFO = [
     ['hunger', '🍙', 'الشبع'], ['happy', '💛', 'السعادة'], ['hygiene', '🫧', 'النظافة'], ['energy', '⚡', 'الطاقة'], ['health', '❤', 'الصحة']
@@ -25,6 +26,8 @@
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const speciesName = id => (NP.SPECIES[id] ? NP.SPECIES[id].name : 'بيضة');
+  /** اسم المخلوق الذي اختاره اللاعب، أو اسم شخصيته */
+  const petName = p => (p.name ? esc(p.name) : speciesName(p.species));
   const traitLabel = t => (t && NP.TRAITS[t] ? `${NP.TRAITS[t].icon} ${NP.TRAITS[t].name}` : '—');
   const shopItem = (cat, id) => (NP.SHOP[cat] || []).find(x => x.id === id);
 
@@ -103,6 +106,27 @@
       this.ui.app.persist();
     }
 
+    trainMenu() {
+      const ui = this.ui, save = this.save, p = save.pet, keys = Object.keys(NP.SKILLS);
+      ui.push(new MenuScreen(ui, {
+        title: '🏋 تدريب',
+        desc: `كل تدريب يكلّف ⚡15 و🍙8. مهارة تصل إلى ${NP.SECRET_SKILL} قبل البلوغ تفتح تطوراً سرياً!`,
+        items: keys.map(k => ({ label: `${NP.SKILLS[k].icon} ${NP.SKILLS[k].name} · ${NP.SKILLS[k].train}`, sub: `${p.skills[k] || 0}/100` })),
+        onSelect: i => {
+          ui.pop();
+          const k = keys[i], r = A.train(save, k);
+          if (!r.ok) return this.refuse(r.reason);
+          Au.play('ok');
+          this.play('train', 2, { skill: k, block: true, onEnd: () => {
+            Au.play('happy');
+            const hint = p.stage !== 'adult' && r.level >= NP.SECRET_SKILL ? ' 🔮 جاهز لتطور سري!' : '';
+            ui.toast(`${NP.SKILLS[k].icon} ${NP.SKILLS[k].name} +${r.gain} (${r.level}/100)${hint}`, 2600);
+          } });
+          ui.app.persist();
+        }
+      }));
+    }
+
     wishDone(r) {
       if (r && r.wish) { Au.play('win'); this.ui.toast('حقّقت أمنيته! 💭 💛+15 🪙+5', 2600); }
     }
@@ -146,8 +170,8 @@
           if (!r.ok) return this.refuse(r.reason);
           ui.push(new MenuScreen(ui, {
             title: '🎮 اختر لعبة',
-            items: NP.MiniGames.map(G => ({ label: G.info.name, sub: save.meta.gamesPlayed[G.info.id] ? `×${save.meta.gamesPlayed[G.info.id]}` : 'جديدة!' })),
-            onSelect: i => { ui.pop(); ui.push(new GameScreen(ui, NP.MiniGames[i])); }
+            items: [{ label: '🏋 تدريب المهارات', sub: '💪 🧠 💨' }].concat(NP.MiniGames.map(G => ({ label: G.info.name, sub: save.meta.gamesPlayed[G.info.id] ? `×${save.meta.gamesPlayed[G.info.id]}` : 'جديدة!' }))),
+            onSelect: i => { ui.pop(); if (i === 0) this.trainMenu(); else ui.push(new GameScreen(ui, NP.MiniGames[i - 1])); }
           }));
           break;
         }
@@ -183,9 +207,11 @@
             title: '📖 الدفتر',
             items: [
               { label: '📖 الشخصيات', sub: `${NP.DEX_ORDER.filter(k => save.meta.dex[k]).length}/${NP.DEX_ORDER.length}` },
-              { label: '🏅 الأوسمة', sub: `${NP.Achievements.count(save)}/${NP.ACHIEVEMENTS.length}` }
+              { label: '🏅 الأوسمة', sub: `${NP.Achievements.count(save)}/${NP.ACHIEVEMENTS.length}` },
+              { label: '📔 اليوميات', sub: 'ماذا كتب صديقك' },
+              { label: '✏ تسمية صديقك', sub: p.name ? esc(p.name) : 'بلا اسم' }
             ],
-            onSelect: i => { ui.pop(); ui.push(i === 0 ? new DexScreen(ui) : new AchScreen(ui)); }
+            onSelect: i => { ui.pop(); ui.push([() => new DexScreen(ui), () => new AchScreen(ui), () => new DiaryScreen(ui), () => new NameScreen(ui)][i]()); }
           }));
           break;
         case 'sitter':
@@ -247,7 +273,7 @@
         const ev = p.stage !== 'egg' && p.stage !== 'dead' ? E.evaluate(p.care) : null;
         html = `<h3>📜 البطاقة</h3>
           <dl class="info">
-            <dt>الاسم</dt><dd>${speciesName(p.species)}</dd>
+            <dt>الاسم</dt><dd>${petName(p)}${p.name ? ` <small>(${speciesName(p.species)})</small>` : ''}</dd>
             <dt>المرحلة</dt><dd>${NP.STAGES[p.stage]}</dd>
             <dt>المسار</dt><dd>${path}</dd>
             <dt>العمر</dt><dd>${E.formatAge(p.ageHours)}</dd>
@@ -261,10 +287,21 @@
             <dt>اتجاه النمو</dt><dd>${ev ? `⚡${ev.active} · 🍰${ev.comfy} · ⚠${ev.mistakes}` : '—'}</dd>
           </dl>`;
       }
-      this.ui.showOverlay(`${html}<p class="hint">B الصفحة التالية (${this.page + 1}/2) · C رجوع</p>`);
+      if (this.page === 2) {
+        const rows = Object.keys(NP.SKILLS).map(k => {
+          const v = p.skills[k] || 0, sk = NP.SKILLS[k];
+          return `<div class="stat"><span>${sk.icon} ${sk.name}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`;
+        }).join('');
+        const best = E.bestSkill(p);
+        const tip = p.stage === 'adult' ? 'المهارات لا تزال تنمو، لكن التطور انتهى لهذا الجيل.'
+          : best && p.skills[best] >= NP.SECRET_SKILL ? `🔮 إن بقي ${NP.SKILLS[best].name} الأعلى عند البلوغ سيصبح ${speciesName(NP.SKILLS[best].secret)}!`
+          : `درّبه من قائمة اللعب. مهارة ${NP.SECRET_SKILL}+ عند البلوغ تفتح تطوراً سرياً.`;
+        html = `<h3>🏋 المهارات</h3>${rows}<p class="desc">${tip}</p>`;
+      }
+      this.ui.showOverlay(`${html}<p class="hint">B الصفحة التالية (${this.page + 1}/3) · C رجوع</p>`);
     }
     press(btn) {
-      if (btn === 'A' || btn === 'B') { this.page = (this.page + 1) % 2; Au.play('nav'); this.draw(); }
+      if (btn === 'A' || btn === 'B') { this.page = (this.page + 1) % 3; Au.play('nav'); this.draw(); }
       else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
     }
     overlayTap() { this.press('B'); }
@@ -293,12 +330,12 @@
           ? `<img class="big" src="${thumb(id, pal, false)}" alt="">
              <h3>${sp.name}</h3><p class="desc">${sp.desc}</p>
              <dl class="info"><dt>المرحلة</dt><dd>${NP.STAGES[sp.stage]}</dd>
-             <dt>المسار</dt><dd>${sp.path ? NP.PATHS[sp.path].icon + ' ' + NP.PATHS[sp.path].name + (sp.elite ? ' ★' : '') : 'مشترك'}</dd>
+             <dt>المسار</dt><dd>${sp.secret ? `🔮 سري · ${NP.SKILLS[sp.secret].icon} ${NP.SKILLS[sp.secret].name}` : sp.path ? NP.PATHS[sp.path].icon + ' ' + NP.PATHS[sp.path].name + (sp.elite ? ' ★' : '') : 'مشترك'}</dd>
              <dt>أعلى عمر</dt><dd>${E.formatAge(d.bestAge)}</dd>
              <dt>أول ظهور</dt><dd>الجيل ${d.firstGen}</dd>
              <dt>مرات التربية</dt><dd>${d.count}</dd></dl>`
           : `<img class="big" src="${thumb(id, pal, true)}" alt=""><h3>؟؟؟</h3>
-             <p class="desc">شخصية غامضة لم تُكتشف بعد.${sp.path ? `<br>تلميح: ${NP.PATHS[sp.path].hint}${sp.elite ? ' بلا أي إهمال' : ''}.` : ''}</p>`;
+             <p class="desc">شخصية غامضة لم تُكتشف بعد.${sp.secret ? `<br>تلميح سري: درّب ${NP.SKILLS[sp.secret].name} ${NP.SKILLS[sp.secret].icon} كثيراً قبل البلوغ.` : sp.path ? `<br>تلميح: ${NP.PATHS[sp.path].hint}${sp.elite ? ' بلا أي إهمال' : ''}.` : ''}</p>`;
         this.ui.showOverlay(`<div class="dex-detail">${body}</div><p class="hint">B/C رجوع للدفتر</p>`);
         return;
       }
@@ -376,7 +413,7 @@
     constructor(ui) { this.ui = ui; }
     enter() {
       const p = this.ui.app.save.pet;
-      this.ui.showOverlay(`<div class="dead"><h3>🕊 وداعاً ${speciesName(p.species)}</h3>
+      this.ui.showOverlay(`<div class="dead"><h3>🕊 وداعاً ${petName(p)}</h3>
         <p class="desc">رحل بسبب ${p.cause || 'الإهمال'} بعد ${E.formatAge(p.ageHours)} — الجيل ${p.generation}.<br>بقي في دفتر التجميع إلى الأبد.</p>
         <ul class="menu"><li data-idx="0" class="sel"><span>🥚 ابدأ جيلاً جديداً</span></li></ul></div>`, 'dim');
     }
@@ -410,14 +447,22 @@
   const SHOP_CATS = [
     { id: 'food', label: '🍰 أطعمة خاصة', sub: 'تُضاف إلى قائمة الإطعام' },
     { id: 'hat', label: '🎩 قبعات', sub: 'يلبسها صديقك في كل المراحل' },
-    { id: 'bg', label: '🌷 خلفيات', sub: 'تزيّن شاشة اللعبة' }
+    { id: 'bg', label: '🌷 خلفيات', sub: 'تزيّن شاشة اللعبة' },
+    { id: 'decor', label: '🛋 أثاث الغرفة', sub: 'كل مكان مزيّن يبطئ الملل 5%' }
   ];
+  const ownedList = (m, cat) => (cat === 'hat' ? m.hats : cat === 'bg' ? m.bgs : cat === 'decor' ? m.decor : null);
+  const isActive = (m, cat, it) => (cat === 'decor' ? m.room[it.slot] === it.id : m[cat] === it.id);
 
   class ShopScreen {
     constructor(ui, cat) { this.ui = ui; this.cat = cat || null; this.sel = 0; }
     get save() { return this.ui.app.save; }
     enter() { this.draw(); }
-    list() { return this.cat ? NP.SHOP[this.cat] : SHOP_CATS; }
+    list() {
+      if (!this.cat) return SHOP_CATS;
+      const m = this.save.meta, ev = E.eventOn(Date.now());
+      // الأزياء المحدودة تظهر أثناء مناسبتها فقط، أو إن كنت تملكها
+      return NP.SHOP[this.cat].filter(it => !it.event || it.event === ev || (ownedList(m, this.cat) || []).includes(it.id));
+    }
     thumb(it) {
       const pal = NP.PALETTES.day, p = this.save.pet;
       if (this.cat === 'food') return cached('food:' + it.sprite, () => NP.Sprites.objThumb(it.sprite, pal, 4));
@@ -425,13 +470,14 @@
         const id = p.stage === 'egg' || p.stage === 'dead' ? 'nona' : p.species;
         return cached(`hat:${id}:${it.id}`, () => NP.Sprites.thumbnail(id, pal, false, 3, it.id));
       }
+      if (this.cat === 'decor') return cached('decor:' + it.id, () => NP.Sprites.objThumb(it.id, pal, 3));
       return bgThumb(it.id);
     }
     status(it) {
       const m = this.save.meta;
       if (this.cat === 'food') return `${it.price} 🪙 · لديك ×${m.inv[it.id] || 0}`;
-      const owned = (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
-      if (m[this.cat] === it.id) return '✔ مفعّلة · اضغط للإزالة';
+      const owned = ownedList(m, this.cat).includes(it.id);
+      if (isActive(m, this.cat, it)) return '✔ مفعّلة · اضغط للإزالة';
       if (owned) return 'تملكها · اضغط للتفعيل';
       return `${it.price} 🪙`;
     }
@@ -441,8 +487,10 @@
       if (!this.cat) {
         body = `<ul class="menu">${SHOP_CATS.map((c, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${c.label}</span><small>${c.sub}</small></li>`).join('')}</ul>`;
       } else {
-        body = `<ul class="menu shop">${NP.SHOP[this.cat].map((it, i) => {
-          const owned = this.cat !== 'food' && (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
+        const ev = E.eventOn(Date.now());
+        const banner = ev && this.cat === 'hat' ? `<p class="desc center event-banner">${NP.EVENTS[ev].icon} ${NP.EVENTS[ev].name}: زي محدود متاح الآن!</p>` : '';
+        body = banner + `<ul class="menu shop">${this.list().map((it, i) => {
+          const owned = this.cat !== 'food' && ownedList(m, this.cat).includes(it.id);
           const poor = !owned && m.coins < it.price ? ' poor' : '';
           return `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}${poor}"><img src="${this.thumb(it)}" alt="" class="${this.cat}"><span>${it.icon} ${it.name}<em>${it.desc}</em></span><small>${this.status(it)}</small></li>`;
         }).join('')}</ul>`;
@@ -453,8 +501,8 @@
     }
     choose(i) {
       if (!this.cat) { this.cat = SHOP_CATS[i].id; this.sel = 0; Au.play('ok'); return this.draw(); }
-      const it = NP.SHOP[this.cat][i], save = this.save, m = save.meta;
-      const owned = this.cat !== 'food' && (this.cat === 'hat' ? m.hats : m.bgs).includes(it.id);
+      const it = this.list()[i], save = this.save, m = save.meta;
+      const owned = this.cat !== 'food' && ownedList(m, this.cat).includes(it.id);
       const r = owned ? A.equip(save, this.cat, it.id) : A.buy(save, this.cat, it.id);
       if (!r.ok) { Au.play('refuse'); this.ui.toast(REASONS[r.reason] || 'لا يمكن الآن'); return; }
       Au.play(owned ? 'ok' : 'coin');
@@ -484,12 +532,12 @@
         const img = thumb(id, pal, false);
         const path = f.path ? NP.PATHS[f.path].icon : '';
         return `<div class="fam-node${current ? ' current' : ''}">
-          <img src="${img}" alt=""><div><b>ج${f.gen} · ${speciesName(f.species)} ${path}${f.elite ? ' ★' : ''}</b>
+          <img src="${img}" alt=""><div><b>ج${f.gen} · ${f.name ? esc(f.name) + ' · ' : ''}${speciesName(f.species)} ${path}${f.elite ? ' ★' : ''}</b>
           <small>${current ? 'الآن' : `${E.formatAge(f.age)} · ${f.cause || ''}`} · صفة: ${traitLabel(f.trait)}</small></div></div>`;
       };
       const nodes = fam.slice().sort((a, b) => a.gen - b.gen).map(f => node(f, false));
       if (p.stage !== 'dead' || !fam.some(f => f.gen === p.generation)) {
-        nodes.push(node({ gen: p.generation, species: p.stage === 'egg' ? 'egg' : p.species, path: p.path, trait: p.trait, elite: (NP.SPECIES[p.species] || {}).elite }, true));
+        nodes.push(node({ gen: p.generation, species: p.stage === 'egg' ? 'egg' : p.species, path: p.path, trait: p.trait, elite: (NP.SPECIES[p.species] || {}).elite, name: p.name }, true));
       }
       const tree = nodes.join('<div class="fam-link">┃<span>يورّث</span></div>');
       const can = A.canRetire(save);
@@ -583,6 +631,83 @@
     update(dt) { this.ui.main.update(dt); }
   }
 
+  // ================= تسمية المخلوق =================
+  class NameScreen {
+    constructor(ui, opts) { this.ui = ui; this.o = opts || {}; }
+    enter() {
+      const p = this.ui.app.save.pet;
+      this.ui.showOverlay(`<h3>✏ ${this.o.welcome ? 'سمِّ صديقك الجديد!' : 'تسمية صديقك'}</h3>
+        <p class="desc">اختر اسماً (حتى 14 حرفاً). يظهر في البطاقة واليوميات وشجرة العائلة.</p>
+        <input class="name-input" id="nameInput" maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="${speciesName(p.species === 'egg' ? 'nona' : p.species)}" value="${p.name ? esc(p.name) : ''}">
+        <ul class="menu row"><li data-idx="0" class="sel"><span>✔ حفظ</span></li><li data-idx="1"><span>${this.o.welcome ? 'لاحقاً' : '✖ إلغاء'}</span></li></ul>`);
+      this.input = this.ui.overlay.querySelector('#nameInput');
+      this.input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); this.save(); } });
+      this.input.addEventListener('click', e => e.stopPropagation());
+      if (!this.o.welcome) setTimeout(() => this.input.focus(), 60);
+    }
+    save() {
+      const r = A.rename(this.ui.app.save, this.input.value);
+      if (!r.ok) { Au.play('refuse'); this.ui.toast(REASONS[r.reason]); return; }
+      this.input.blur();
+      Au.play('happy');
+      this.ui.app.persist();
+      this.ui.pop();
+      this.ui.main.play('hearts', 1.2);
+      this.ui.toast(`أهلاً يا ${esc(r.name)}! 💛`);
+    }
+    press(btn) {
+      if (btn === 'B') this.save();
+      else if (btn === 'C') { Au.play('back'); this.input.blur(); this.ui.pop(); }
+    }
+    overlayTap(i) { if (i === 0) this.save(); else if (i === 1) this.press('C'); }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= اليوميات =================
+  function fmtDate(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    try { return new Date(y, m - 1, d).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' }); }
+    catch (e) { return key; }
+  }
+  class DiaryScreen {
+    constructor(ui) { this.ui = ui; }
+    enter() {
+      const save = this.ui.app.save, p = save.pet;
+      E.rollDiary(save);
+      const today = p.log && p.stage !== 'egg' ? `<div class="diary today"><b>📝 اليوم · ${fmtDate(p.log.date)}</b><p>${E.diaryText(p.log, p)}</p></div>` : '';
+      const past = (p.diary || []).map(d => `<div class="diary"><b>${fmtDate(d.date)}</b><p>${d.text}</p></div>`).join('');
+      this.ui.showOverlay(`<h3>📔 يوميات ${petName(p)}</h3>${today || past ? today + past : '<p class="desc center">لا توجد صفحات بعد. اعتنِ بصديقك وسيكتب عن يومه هنا.</p>'}<p class="hint">A تمرير · C رجوع</p>`);
+    }
+    press(btn) {
+      if (btn === 'A' || btn === 'B') { const o = this.ui.overlay; o.scrollTop += o.clientHeight * 0.6; if (o.scrollTop + o.clientHeight >= o.scrollHeight - 2) o.scrollTop = 0; Au.play('nav'); }
+      else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
+    }
+    overlayTap() {}
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= المكافأة اليومية =================
+  class DailyScreen {
+    constructor(ui, r) { this.ui = ui; this.r = r; }
+    enter() {
+      const r = this.r, n = NP.DAILY.length;
+      const days = NP.DAILY.map((c, i) => `<div class="day ${i + 1 < r.day ? 'past' : i + 1 === r.day ? 'now' : ''}"><small>يوم ${i + 1}</small><b>${i + 1 === NP.DAILY_FOOD_DAY ? '🎁' : '🪙'}</b><span>${c * (r.event ? 2 : 1)}</span></div>`).join('');
+      const food = r.food ? (() => { const f = NP.SHOP.food.find(x => x.id === r.food); return ` + ${f.icon} ${f.name}`; })() : '';
+      const ev = r.event ? `<p class="desc center event-banner">${NP.EVENTS[r.event].greet}</p>` : '';
+      this.ui.showOverlay(`<h3>🎁 هدية اليوم <small>🔥 ${r.streak} ${r.streak === 1 ? 'يوم' : 'أيام'} متتالية</small></h3>${ev}
+        <div class="daily">${days}</div>
+        <p class="reward">🪙 +${r.coins}${food}</p>
+        <p class="desc center">${r.day < n ? 'عُد غداً لتكبر الهدية!' : 'أكملت الأسبوع! تبدأ دورة جديدة غداً.'}</p>
+        <ul class="menu"><li data-idx="0" class="sel"><span>شكراً!</span></li></ul>`);
+    }
+    press(btn) { if (btn === 'B' || btn === 'C') { Au.play('ok'); this.ui.pop(); } }
+    overlayTap() { this.press('B'); }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
   // ================= نافذة معلومات =================
   class InfoScreen {
     constructor(ui, html) { this.ui = ui; this.html = html; }
@@ -660,7 +785,9 @@
       });
       const keyMap = { a: 'A', ArrowLeft: 'A', s: 'B', Enter: 'B', ' ': 'B', ArrowRight: 'B', d: 'C', Escape: 'C', Backspace: 'C' };
       const held = {};
+      const typing = e => e.target && e.target.closest && e.target.closest('input,textarea');
       window.addEventListener('keydown', e => {
+        if (typing(e)) return;
         const btn = keyMap[e.key] || keyMap[e.key.toLowerCase && e.key.toLowerCase()];
         if (!btn) return;
         e.preventDefault();
@@ -702,7 +829,7 @@
         this.app.save.meta.muted = m; Au.setMuted(m); this.app.persist(); this.refreshBadges();
         if (!m) Au.play('ok');
       });
-      document.getElementById('helpBtn').addEventListener('click', () => { Au.unlock(); Au.play('ok'); this.showHelp(); });
+      document.getElementById('helpBtn').addEventListener('click', () => { Au.unlock(); Au.play('ok'); if (!(this.screen instanceof DeadScreen)) this.showMenu(); });
       document.getElementById('shareBtn').addEventListener('click', () => {
         Au.unlock(); Au.play('ok');
         if (this.screen instanceof DeadScreen) return;
@@ -713,7 +840,51 @@
       document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
       document.addEventListener('gesturestart', e => e.preventDefault());
       document.addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
-      document.addEventListener('selectstart', e => e.preventDefault());
+      document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea')) e.preventDefault(); });
+    },
+
+    /** قائمة زر ؟ : المساعدة والنسخ الاحتياطي */
+    showMenu() {
+      this.popToMain();
+      const save = this.app.save;
+      this.push(new MenuScreen(this, {
+        title: '⚙ القائمة',
+        items: [
+          { label: '❓ كيف ألعب' },
+          { label: '💾 تصدير نسخة احتياطية', sub: 'ملف تحفظه في هاتفك' },
+          { label: '📂 استيراد نسخة احتياطية', sub: 'من هاتف أو متصفح آخر' }
+        ],
+        onSelect: i => {
+          this.pop();
+          if (i === 0) return this.showHelp();
+          if (i === 1) {
+            NP.Backup.exportSave(save);
+            this.app.persist();
+            return this.showInfo(`<h3>💾 تم التصدير</h3><p class="desc">نُزّل ملف <b>nonati-backup</b> إلى هاتفك (مجلد التنزيلات). انقله إلى الهاتف الجديد، ثم افتح نوناتي هناك واختر «استيراد نسخة احتياطية».</p>`);
+          }
+          NP.Backup.pickFile().then(({ save: incoming, exportedAt }) => {
+            const ip = incoming.pet;
+            const name = ip.name ? esc(ip.name) : speciesName(ip.species);
+            const when = exportedAt ? new Date(exportedAt).toLocaleString('ar') : '—';
+            this.push(new MenuScreen(this, {
+              title: '📂 استيراد',
+              desc: `النسخة فيها <b>${name}</b> (الجيل ${incoming.meta.generation}، 🪙 ${incoming.meta.coins}) — صُدّرت ${when}.<br>⚠ ستحلّ محل تقدّمك الحالي على هذا الجهاز.`,
+              items: [{ label: '✔ استبدل واستورد' }, { label: '✖ إلغاء' }],
+              onSelect: k => { this.pop(); if (k === 0) { Au.play('win'); NP.Backup.apply(this.app, incoming); } }
+            }));
+          }).catch(err => { if (err && err.message !== 'cancel') { Au.play('refuse'); this.toast(err.message, 3000); } });
+        }
+      }));
+    },
+
+    /** هدية الدخول اليومية (مرة كل يوم) */
+    checkDaily() {
+      if (this.app.save.pet.stage === 'dead') return;
+      const r = E.claimDaily(this.app.save, Date.now());
+      if (!r) return;
+      this.app.persist();
+      Au.play('win');
+      this.push(new DailyScreen(this, r));
     },
 
     showHelp() {
@@ -727,6 +898,9 @@
         <p class="desc">💭 أحياناً يتمنى صديقك شيئاً بعينه، حقّقه لتنال مكافأة. 👋 والمس الزوّار لتحصل على هدية. 🤧 الأمراض الموسمية تتبع فصل السنة.</p>
         <p class="desc">🌳 كل جيل جديد يرث صفة من أبيه. البالغ الكبير يستطيع تسليم بيضة للجيل التالي من شاشة العائلة.</p>
         <p class="desc">🔔 فعّل التنبيهات من الزر أعلى الجهاز، و📸 شارك بطاقة صديقك.</p>
+        <p class="desc">🏋 درّب القوة أو الذكاء أو السرعة من قائمة اللعب. مهارة ${NP.SECRET_SKILL}+ عند البلوغ تفتح تطوراً سرياً 🔮.</p>
+        <p class="desc">🛋 زيّن الغرفة بالأثاث من المتجر. 🎁 هدية كل يوم تكبر مع الأيام المتتالية. 🌙 في رمضان والعيدين ورأس السنة زينة وأزياء محدودة.</p>
+        <p class="desc">✏ سمِّ صديقك واقرأ 📔 يومياته من الدفتر. 💾 صدّر نسخة احتياطية من زر ⚙ قبل تغيير هاتفك.</p>
         <p class="desc">⏸ وضع المربّي يجمّد كل شيء أثناء انشغالك. الغياب الطويل يُحسب بلطف، ولا يموت صديقك في غياب أقل من 48 ساعة.</p>`));
     },
 
@@ -830,6 +1004,7 @@
         switch (ev.type) {
           case 'hatch':
             Au.play('hatch'); this.main.play('hatch', 1.4); this.toast('فقست البيضة! مرحباً نونا 🐣');
+            if (!quiet && !this.app.save.pet.name) setTimeout(() => { if (this.screen === this.main) this.push(new NameScreen(this, { welcome: true })); }, 1600);
             break;
           case 'evolve': evolved = ev; break;
           case 'discover': if (ev.id !== 'nona') this.toast(`📖 شخصية جديدة في الدفتر: ${speciesName(ev.id)}`); break;

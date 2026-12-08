@@ -200,4 +200,25 @@ details.desc summary { cursor: pointer; font-weight: 800; }
 .card-preview { display: block; width: 42cqw; margin: 0 auto 1.6cqw; border-radius: 2cqw; box-shadow: 0 1cqw 3cqw rgba(0,0,0,.3); }
 .menu.row { grid-template-columns: 1fr 1fr; }
 
+/* ===== التسمية ===== */
+.name-input { display: block; width: 100%; margin: 2cqw 0; padding: 2cqw 3cqw; font: inherit; font-size: 5cqw; font-weight: 800; text-align: center;
+  color: var(--lcd-dark); background: var(--lcd-fill); border: .7cqw solid var(--lcd-dark); border-radius: 1.6cqw; user-select: text; -webkit-user-select: text; }
+.name-input:focus { outline: .6cqw dashed var(--lcd-mid); outline-offset: .6cqw; }
+
+/* ===== اليوميات ===== */
+.diary { border-inline-start: .8cqw solid var(--lcd-mid); padding: .6cqw 2.4cqw; margin: 1.4cqw 0; }
+.diary.today { border-color: var(--lcd-dark); background: color-mix(in srgb, var(--lcd-mid) 22%, transparent); border-radius: 0 1.4cqw 1.4cqw 0; }
+.diary b { font-size: 3.4cqw; opacity: .8; }
+.diary p { margin: .6cqw 0 0; font-size: 3.7cqw; }
+
+/* ===== الهدية اليومية ===== */
+.daily { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1cqw; margin: 2cqw 0; }
+.daily .day { text-align: center; border: .5cqw solid var(--lcd-mid); border-radius: 1.4cqw; padding: .8cqw 0; line-height: 1.2; }
+.daily .day small { display: block; font-size: 2.4cqw; opacity: .8; }
+.daily .day b { display: block; font-size: 4cqw; }
+.daily .day span { font-size: 2.8cqw; font-weight: 800; }
+.daily .day.past { opacity: .45; }
+.daily .day.now { background: var(--lcd-dark); color: var(--lcd-fill); border-color: var(--lcd-dark); animation: pulse 1s steps(2) infinite; }
+.event-banner { font-weight: 800; background: color-mix(in srgb, var(--lcd-mid) 30%, transparent); border-radius: 1.4cqw; padding: 1cqw; }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
