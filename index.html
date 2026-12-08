@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>نوناتي — صديقك الرقمي</title>
+  <meta name="claude:search" content="A virtual pet game in a retro handheld shell with a pixel LCD screen. Hatch an egg, feed, clean, play three mini-games and raise an original creature that evolves into different characters depending on how you care for it. Arabic interface with A, B and C buttons, day and night colors, and a collection book of discovered creatures.">
+  <meta name="description" content="لعبة حيوان أليف رقمي بطابع بكسل كلاسيكي.">
+  <meta name="theme-color" content="#141a33">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="نوناتي">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-period="day">
+  <main class="device" aria-label="جهاز نوناتي">
+    <header class="device-top">
+      <div class="brand"><b>NONATI</b><small>نوناتي</small></div>
+      <div class="pills">
+        <button type="button" class="pill" id="muteBtn" aria-label="كتم الصوت">🔊</button>
+        <button type="button" class="pill" id="helpBtn" aria-label="المساعدة">؟</button>
+      </div>
+    </header>
+
+    <section class="bezel">
+      <div class="icons" id="iconsTop"></div>
+      <div class="lcd" id="lcd">
+        <canvas id="lcdCanvas" width="80" height="60" aria-label="شاشة اللعبة"></canvas>
+        <div class="hud" id="hud"></div>
+        <div class="badge" id="sitterBadge">⏸ المربّي يعتني به</div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="overlay" id="overlay"></div>
+      </div>
+      <div class="icons" id="iconsBottom"></div>
+    </section>
+
+    <section class="controls" dir="ltr">
+      <div class="ctl"><button type="button" class="btn btn-a" data-btn="A" aria-label="A تنقل">A</button><span>تنقّل</span></div>
+      <div class="ctl mid"><button type="button" class="btn btn-b" data-btn="B" aria-label="B تأكيد">B</button><span>تأكيد</span></div>
+      <div class="ctl"><button type="button" class="btn btn-c" data-btn="C" aria-label="C رجوع">C</button><span>رجوع</span></div>
+    </section>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/minigames.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
