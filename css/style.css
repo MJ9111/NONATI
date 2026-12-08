@@ -41,7 +41,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .brand { display: flex; align-items: baseline; gap: 8px; }
 .brand b { font-size: calc(var(--dw) * .06); letter-spacing: .14em; color: #e4572e; font-weight: 900; font-family: "Courier New", monospace; text-shadow: 1px 1px 0 #fff; }
 .brand small { font-size: calc(var(--dw) * .035); opacity: .7; font-weight: 700; }
-.pills { display: flex; gap: 8px; }
+.pills { display: flex; gap: 6px; }
 .pill {
   width: calc(var(--dw) * .1); height: calc(var(--dw) * .075); border-radius: 99px;
   background: linear-gradient(#fff, #ecdccd); box-shadow: inset 0 -2px 0 rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.2);
@@ -57,14 +57,14 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
   box-shadow: inset 0 2px 6px rgba(0,0,0,.5), 0 1px 0 rgba(255,255,255,.6);
   display: flex; flex-direction: column; gap: calc(var(--dw) * .02);
 }
-.icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
 .icon {
   background: transparent; color: #8d95ad; border-radius: 8px;
   padding: 4px 0 2px; display: flex; flex-direction: column; align-items: center; gap: 2px;
   transition: color .15s, background .15s;
 }
-.icon svg { width: calc(var(--dw) * .065); height: calc(var(--dw) * .065); }
-.icon span { font-size: calc(var(--dw) * .028); font-weight: 700; line-height: 1; }
+.icon svg { width: calc(var(--dw) * .06); height: calc(var(--dw) * .06); }
+.icon span { font-size: calc(var(--dw) * .026); font-weight: 700; line-height: 1; }
 .icon.sel { color: #fff; background: rgba(255,255,255,.12); box-shadow: 0 0 0 2px #ffcf5a inset; }
 .icon.sel svg { filter: drop-shadow(0 0 4px #ffcf5a); animation: bob .6s steps(2) infinite; }
 .icon.on { color: #ffcf5a; }
@@ -165,5 +165,39 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .btn-b { background: radial-gradient(circle at 35% 30%, #ffe08a, #f0a500); }
 .btn-c { background: radial-gradient(circle at 35% 30%, #8fe3d4, #2a9d8f); }
 .btn.down, .btn:active { transform: translateY(4px) scale(.97); box-shadow: inset 0 -2px 0 rgba(0,0,0,.25), inset 0 3px 6px rgba(0,0,0,.25), 0 1px 0 rgba(0,0,0,.2); }
+
+/* ===== المتجر ===== */
+.menu.shop li { display: grid; grid-template-columns: 11cqw 1fr auto; text-align: right; }
+.menu.shop li.sel::before { display: none; }
+.menu.shop img { width: 10cqw; height: 10cqw; object-fit: contain; image-rendering: pixelated; }
+.menu.shop img.bg { height: 7.5cqw; border-radius: .8cqw; outline: .4cqw solid var(--lcd-dark); }
+.menu.shop span em { display: block; font-style: normal; font-weight: 600; font-size: 3cqw; opacity: .75; }
+.menu.shop li.poor small { text-decoration: line-through; opacity: .55; }
+.center { text-align: center; }
+
+/* ===== شجرة العائلة ===== */
+.fam { display: flex; flex-direction: column; align-items: stretch; }
+.fam-node { display: flex; gap: 2.4cqw; align-items: center; border: .5cqw solid var(--lcd-mid); border-radius: 1.6cqw; padding: 1cqw 2cqw; }
+.fam-node.current { border-color: var(--lcd-dark); background: color-mix(in srgb, var(--lcd-mid) 30%, transparent); }
+.fam-node img { width: 11cqw; height: 11cqw; image-rendering: pixelated; }
+.fam-node b { display: block; font-size: 3.8cqw; }
+.fam-node small { font-size: 3cqw; opacity: .8; }
+.fam-link { text-align: center; line-height: 1; font-size: 3.4cqw; color: var(--lcd-mid); }
+.fam-link span { font-size: 2.6cqw; margin-inline-start: 1cqw; }
+details.desc summary { cursor: pointer; font-weight: 800; }
+
+/* ===== الأوسمة ===== */
+.achs { display: grid; gap: 1.2cqw; }
+.ach { display: grid; grid-template-columns: 8cqw 1fr auto; gap: 2cqw; align-items: center; padding: 1cqw 2cqw; border-radius: 1.4cqw; border: .5cqw solid transparent; }
+.ach i { font-style: normal; font-size: 5.4cqw; text-align: center; }
+.ach b { display: block; font-size: 3.7cqw; }
+.ach small { font-size: 3cqw; opacity: .8; }
+.ach em { font-style: normal; font-size: 3cqw; font-weight: 800; }
+.ach.locked { opacity: .5; }
+.ach.sel { border-color: var(--lcd-dark); }
+
+/* ===== بطاقة المشاركة ===== */
+.card-preview { display: block; width: 42cqw; margin: 0 auto 1.6cqw; border-radius: 2cqw; box-shadow: 0 1cqw 3cqw rgba(0,0,0,.3); }
+.menu.row { grid-template-columns: 1fr 1fr; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
