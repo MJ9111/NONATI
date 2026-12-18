@@ -389,7 +389,7 @@
     press(btn) {
       if (this.phase === 'intro') { if (btn === 'C') { Au.play('back'); this.ui.pop(); } else this.begin(); }
       else if (this.phase === 'play') { if (btn === 'C') { Au.play('back'); this.ui.pop(); this.ui.toast('انسحبت من اللعبة'); } else this.game.press(btn); }
-      else { Au.play('ok'); this.ui.pop(); }
+      else { Au.play('ok'); this.ui.pop(); NP.Store.afterGame(); }
     }
     release(btn) { if (this.phase === 'play') this.game.release(btn); }
     touch(x, y, down) { if (this.phase === 'play') this.game.touch(x, y, down); }
@@ -450,6 +450,14 @@
     { id: 'bg', label: '🌷 خلفيات', sub: 'تزيّن شاشة اللعبة' },
     { id: 'decor', label: '🛋 أثاث الغرفة', sub: 'كل مكان مزيّن يبطئ الملل 5%' }
   ];
+  /** فئات المتجر، ومعها في تطبيق أندرويد: العملات المجانية ومتجر العملات */
+  const shopCats = () => {
+    if (!NP.Store.available()) return SHOP_CATS;
+    return SHOP_CATS.concat([
+      { id: 'freeCoins', label: '🎬 عملات مجانية', sub: `شاهد إعلاناً واحصل على ${NP.Store.AD_REWARD} 🪙 (${NP.Store.adsLeft()} متبقية اليوم)`, action: true },
+      { id: 'premium', label: '💎 متجر العملات', sub: 'حزم عملات وإزالة الإعلانات', action: true }
+    ]);
+  };
   const ownedList = (m, cat) => (cat === 'hat' ? m.hats : cat === 'bg' ? m.bgs : cat === 'decor' ? m.decor : null);
   const isActive = (m, cat, it) => (cat === 'decor' ? m.room[it.slot] === it.id : m[cat] === it.id);
 
@@ -458,7 +466,7 @@
     get save() { return this.ui.app.save; }
     enter() { this.draw(); }
     list() {
-      if (!this.cat) return SHOP_CATS;
+      if (!this.cat) return shopCats();
       const m = this.save.meta, ev = E.eventOn(Date.now());
       // الأزياء المحدودة تظهر أثناء مناسبتها فقط، أو إن كنت تملكها
       return NP.SHOP[this.cat].filter(it => !it.event || it.event === ev || (ownedList(m, this.cat) || []).includes(it.id));
@@ -485,7 +493,7 @@
       const m = this.save.meta;
       let body;
       if (!this.cat) {
-        body = `<ul class="menu">${SHOP_CATS.map((c, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${c.label}</span><small>${c.sub}</small></li>`).join('')}</ul>`;
+        body = `<ul class="menu">${shopCats().map((c, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${c.label}</span><small>${c.sub}</small></li>`).join('')}</ul>`;
       } else {
         const ev = E.eventOn(Date.now());
         const banner = ev && this.cat === 'hat' ? `<p class="desc center event-banner">${NP.EVENTS[ev].icon} ${NP.EVENTS[ev].name}: زي محدود متاح الآن!</p>` : '';
@@ -500,7 +508,12 @@
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     }
     choose(i) {
-      if (!this.cat) { this.cat = SHOP_CATS[i].id; this.sel = 0; Au.play('ok'); return this.draw(); }
+      if (!this.cat) {
+        const c = shopCats()[i];
+        if (c.id === 'freeCoins') return this.watchAd();
+        if (c.id === 'premium') { Au.play('ok'); return this.ui.push(new PremiumScreen(this.ui)); }
+        this.cat = c.id; this.sel = 0; Au.play('ok'); return this.draw();
+      }
       const it = this.list()[i], save = this.save, m = save.meta;
       const owned = this.cat !== 'food' && ownedList(m, this.cat).includes(it.id);
       const r = owned ? A.equip(save, this.cat, it.id) : A.buy(save, this.cat, it.id);
@@ -511,10 +524,65 @@
       this.ui.app.persist();
       this.draw();
     }
+    async watchAd() {
+      if (this.adBusy) return;
+      if (NP.Store.adsLeft() <= 0) { Au.play('refuse'); return this.ui.toast('انتهت إعلانات اليوم، عُد غداً 🌙'); }
+      this.adBusy = true;
+      this.ui.toast('جارٍ تحميل الإعلان… 🎬', 4000);
+      const r = await NP.Store.watchAd();
+      this.adBusy = false;
+      if (r.ok) { Au.play('coin'); this.ui.toast(`شكراً! 🪙 +${r.coins}`); }
+      else if (r.reason === 'noad') { Au.play('refuse'); this.ui.toast('لا يوجد إعلان الآن، جرّب بعد قليل'); }
+      else if (r.reason === 'cancel') this.ui.toast('أُغلق الإعلان قبل نهايته');
+      if (this.ui.screen === this) this.draw();
+    }
     press(btn) {
       if (btn === 'A') { this.sel = (this.sel + 1) % this.list().length; Au.play('nav'); this.draw(); }
       else if (btn === 'B') this.choose(this.sel);
-      else if (btn === 'C') { Au.play('back'); if (this.cat) { this.sel = SHOP_CATS.findIndex(c => c.id === this.cat); this.cat = null; this.draw(); } else this.ui.pop(); }
+      else if (btn === 'C') { Au.play('back'); if (this.cat) { this.sel = shopCats().findIndex(c => c.id === this.cat); this.cat = null; this.draw(); } else this.ui.pop(); }
+    }
+    overlayTap(i) { if (i === undefined) return; this.sel = i; this.choose(i); }
+    render(ctx, t) { return this.ui.main.render(ctx, t); }
+    update(dt) { this.ui.main.update(dt); }
+  }
+
+  // ================= متجر العملات (Google Play) =================
+  class PremiumScreen {
+    constructor(ui) {
+      this.ui = ui; this.sel = 0;
+      this.onEvent = ev => {
+        if (ev.type === 'purchase') {
+          Au.play('win');
+          this.ui.toast(ev.product.removeAds ? 'أُزيلت الإعلانات للأبد 🎉 شكراً لدعمك!' : `شكراً لدعمك! 🪙 +${ev.product.coins}`, 3000);
+        } else if (ev.type === 'failed' && ev.reason !== 'cancel') {
+          Au.play('refuse');
+          this.ui.toast(ev.reason === 'pending' ? 'الدفع قيد المعالجة، ستصلك العملات عند اكتماله' : 'تعذّر الشراء، حاول لاحقاً');
+        }
+        if (this.ui.screen === this) this.draw();
+      };
+    }
+    items() { return NP.Store.products().filter(p => !(p.removeAds && NP.Store.adsRemoved())); }
+    enter() { NP.Store.on(this.onEvent); NP.Store.refresh(); this.draw(); }
+    exit() { NP.Store.off(this.onEvent); }
+    draw() {
+      const m = this.ui.app.save.meta;
+      const list = this.items().map((p, i) => `<li data-idx="${i}" class="${i === this.sel ? 'sel' : ''}"><span>${p.icon} ${p.name}</span><small>${p.price ? esc(p.price) : '…'}${p.tag ? ` · ${p.tag}` : ''}</small></li>`).join('');
+      const removed = NP.Store.adsRemoved() ? '<p class="desc center">✔ الإعلانات مُزالة. إعلانات العملات المجانية تبقى اختيارية.</p>' : '';
+      this.ui.showOverlay(`<h3>💎 متجر العملات <small>🪙 ${m.coins}</small></h3>${removed}<ul class="menu">${list}</ul>
+        <p class="desc">الدفع عبر Google Play. العملات تُحفظ في هذا الجهاز، فصدّر نسخة احتياطية قبل تغيير هاتفك 💾</p><p class="hint">A تنقّل · B شراء · C رجوع</p>`);
+    }
+    choose(i) {
+      const p = this.items()[i];
+      if (!p) return;
+      if (!p.price) { Au.play('refuse'); NP.Store.refresh(); return this.ui.toast('المتجر غير متاح الآن، تأكد من الإنترنت'); }
+      Au.play('ok');
+      NP.Store.buy(p.id);
+    }
+    press(btn) {
+      const n = this.items().length;
+      if (btn === 'A') { this.sel = (this.sel + 1) % n; Au.play('nav'); this.draw(); }
+      else if (btn === 'B') this.choose(this.sel);
+      else if (btn === 'C') { Au.play('back'); this.ui.pop(); }
     }
     overlayTap(i) { if (i === undefined) return; this.sel = i; this.choose(i); }
     render(ctx, t) { return this.ui.main.render(ctx, t); }

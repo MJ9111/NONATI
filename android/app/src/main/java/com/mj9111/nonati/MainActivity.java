@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
         + "})();";
 
     private WebView web;
+    private Monetization money;
     private ValueCallback<Uri[]> fileCallback;
     private long lastBack;
 
@@ -102,6 +103,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setTextZoom(100);
 
+        money = new Monetization(this, web);
         web.addJavascriptInterface(new Bridge(), "NonatiAndroid");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -148,6 +150,7 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(START_URL);
+        money.start();
     }
 
     /** Back = the game's C button (close menu); pressing twice quickly leaves the app. */
@@ -231,6 +234,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        money.destroy();
         web.destroy();
         super.onDestroy();
     }
@@ -242,6 +246,27 @@ public class MainActivity extends Activity {
 
     /** Methods the page calls through window.NonatiAndroid. */
     private class Bridge {
+        @JavascriptInterface
+        public void ready() { money.pageReady(); }
+
+        @JavascriptInterface
+        public boolean adsRemoved() { return money.adsRemoved(); }
+
+        @JavascriptInterface
+        public void showRewarded() { money.showRewarded(); }
+
+        @JavascriptInterface
+        public void maybeShowInterstitial() { money.maybeShowInterstitial(); }
+
+        @JavascriptInterface
+        public void queryProducts() { money.queryProducts(); }
+
+        @JavascriptInterface
+        public void buy(String productId) { money.buy(productId); }
+
+        @JavascriptInterface
+        public void finishPurchase(String productId, String token) { money.finishPurchase(productId, token); }
+
         @JavascriptInterface
         public void saveFile(String name, String mime, String base64) {
             byte[] bytes = Base64.decode(base64, Base64.DEFAULT);

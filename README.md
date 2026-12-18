@@ -69,4 +69,6 @@
 - البناء: داخل `android/` شغّل `./gradlew bundleRelease assembleRelease`. ستجد ملف AAB في `app/build/outputs/bundle/release/` وملف APK في `app/build/outputs/apk/release/`.
 - لكل إصدار جديد ارفع `versionCode` (وغيّر `versionName`) في `android/app/build.gradle`.
 - زر الرجوع في الهاتف يعمل مثل زر C، والضغط عليه مرتين بسرعة يخرج من اللعبة.
+- الربح (أندرويد فقط، `js/store.js` و`Monetization.java`): إعلان بمكافأة (20 عملة، 5 يومياً)، إعلان بيني بعد الألعاب (ليس قبل 3 دقائق، وبفاصل 4 دقائق)، ومشتريات Google Play: `coins_100` و`coins_300` و`coins_1000` و`remove_ads`. في المتصفح تبقى مخفية.
+- معرّفات AdMob الافتراضية تجريبية. للنسخة الحقيقية مرّر `-PadmobAppId=… -PadmobRewardedId=… -PadmobInterstitialId=…` أو ضعها في `android/gradle.properties`.
 - سياسة الخصوصية في `privacy.html` (تحتاج رابطاً عاماً لها في جوجل بلي، مثل GitHub Pages).

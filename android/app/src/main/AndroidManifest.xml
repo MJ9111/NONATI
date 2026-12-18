@@ -21,6 +21,10 @@
             </intent-filter>
         </activity>
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <provider
             android:name=".SharedFileProvider"
             android:authorities="com.mj9111.nonati.files"

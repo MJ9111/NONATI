@@ -69,7 +69,9 @@
     });
     window.addEventListener('pagehide', () => { app.persist(); NP.Notify.schedule(app.save); });
 
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    NP.Store.init();
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !NP.Store.available()) {
       navigator.serviceWorker.register('sw.js').catch(() => { /* غير متاح في هذه البيئة */ });
     }
   }
