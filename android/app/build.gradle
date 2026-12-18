@@ -1,0 +1,81 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Signing values come from android/keystore.properties (never committed).
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'com.mj9111.nonati'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mj9111.nonati'
+        minSdk 24
+        targetSdk 36
+        versionCode 2
+        versionName '1.1'
+
+        // AdMob: replace with your real IDs from admob.google.com (these are Google's test IDs).
+        def admobAppId = project.findProperty('admobAppId') ?: 'ca-app-pub-3940256099942544~3347511713'
+        def admobRewardedId = project.findProperty('admobRewardedId') ?: 'ca-app-pub-3940256099942544/5224354917'
+        def admobInterstitialId = project.findProperty('admobInterstitialId') ?: 'ca-app-pub-3940256099942544/1033173712'
+        manifestPlaceholders = [admobAppId: admobAppId]
+        buildConfigField 'String', 'ADMOB_REWARDED_ID', "\"${admobRewardedId}\""
+        buildConfigField 'String', 'ADMOB_INTERSTITIAL_ID', "\"${admobInterstitialId}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += layout.buildDirectory.dir('generated/webAssets')
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    implementation 'com.android.billingclient:billing:9.2.1'
+}
+
+// Copy the web game (repo root) into the app's assets, so the APK has one source of truth.
+def copyWebAssets = tasks.register('copyWebAssets', Sync) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'manifest.webmanifest', 'css/**', 'js/**', 'icons/**'
+    }
+    into layout.buildDirectory.dir('generated/webAssets/www')
+}
+tasks.named('preBuild') { dependsOn copyWebAssets }
